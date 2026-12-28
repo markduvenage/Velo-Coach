@@ -278,20 +278,46 @@ $("checkinForm").addEventListener("submit", async (event) => {
 
 $("connectButton").addEventListener("click", async () => {
   if (!authenticated) { setStatus("loginStatus", ""); showModal("loginBackdrop"); return; }
-  setStatus("garminStatus", syncError || "");
   showModal("connectBackdrop");
+  await syncGarminNow();
 });
 
-$("syncGarmin").addEventListener("click", async () => {
-  const button = $("syncGarmin"); button.disabled = true;
+async function syncGarminNow() {
+  const button = $("syncGarmin");
+  const connectButton = $("connectButton");
+  const buttonMarkup = button.innerHTML;
+  const connectMarkup = connectButton.innerHTML;
+  button.disabled = true;
+  connectButton.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  connectButton.setAttribute("aria-busy", "true");
+  button.textContent = "Syncing Garmin data…";
+  connectButton.textContent = "Syncing…";
   setStatus("garminStatus", "Reading your Garmin summaries…");
   try {
     const data = await loadGarminData();
-    setStatus("garminStatus", data.partial ? "Synced. One or more Garmin summaries were unavailable today." : "Garmin training and recovery data are up to date.");
+    const count = Array.isArray(data.activities) ? data.activities.length : 0;
+    const activityText = count + " recent " + (count === 1 ? "activity" : "activities");
+    setStatus("garminStatus", data.partial
+      ? "Synced " + activityText + ". Some Garmin summaries weren’t available; missing values are shown as unavailable."
+      : "Synced " + activityText + " and available recovery summaries.");
     setTimeout(() => hideModal("connectBackdrop"), 700);
-  } catch (error) { syncError = error.message; setStatus("garminStatus", error.message, true); }
-  finally { button.disabled = false; }
-});
+  } catch (error) {
+    syncError = error.message;
+    setStatus("garminStatus", error.message, true);
+  } finally {
+    button.disabled = false;
+    connectButton.disabled = false;
+    button.removeAttribute("aria-busy");
+    connectButton.removeAttribute("aria-busy");
+    button.innerHTML = buttonMarkup;
+    connectButton.innerHTML = liveGarmin
+      ? '<span class="connect-glyph">↻</span><span>Sync Garmin</span>'
+      : connectMarkup;
+  }
+}
+
+$("syncGarmin").addEventListener("click", syncGarminNow);
 
 $("loginForm").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -300,8 +326,7 @@ $("loginForm").addEventListener("submit", async (event) => {
     await api("/api/session", { method: "POST", body: JSON.stringify({ password: $("appPassword").value }) });
     authenticated = true; $("appPassword").value = ""; hideModal("loginBackdrop"); showModal("connectBackdrop");
     await loadCheckinForDate();
-    try { await loadGarminData(); setStatus("garminStatus", "Garmin data are up to date."); }
-    catch (error) { syncError = error.message; setStatus("garminStatus", error.message, true); }
+    await syncGarminNow();
   } catch (error) { setStatus("loginStatus", error.message, true); }
   finally { button.disabled = false; }
 });
