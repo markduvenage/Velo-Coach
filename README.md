@@ -2,7 +2,7 @@
 
 Velo Coach is a personal training coach starter for Vercel. It reads your Garmin Connect Personal API data and combines recent training with a short check-in for energy, soreness, and stress. Its readiness estimate and session suggestion are transparent, rule-based guides. They are not Garmin scores or medical measurements.
 
-The dashboard starts with clearly labeled sample data. Once Garmin is configured, it reads your activity history, sleep summaries, HRV summaries, Body Battery reports, and daily summaries through the Garmin Personal API.
+The dashboard starts with clearly labeled sample data. Once Garmin is configured, it reads your activity history, sleep summaries, HRV summaries, Body Battery reports, and daily summaries through the Garmin Personal API. After syncing Garmin, the AI coach can use those signals, recent training, your daily check-in, and a goal you enter to suggest a plan for the selected day.
 
 ## What’s included
 
@@ -11,6 +11,8 @@ The dashboard starts with clearly labeled sample data. Once Garmin is configured
 - Garmin sleep, HRV, Body Battery, resting heart rate, and stress signals where the device/account returns them.
 - Daily energy, soreness, and stress check-in.
 - Rule-based daily training suggestion using recovery signals and recent training time.
+- Optional OpenAI generated daily training plan based on synced training, recovery, check-in, and your stated goal.
+- Optional nearby route link. Your browser location is requested only after you tap the route button and is not sent to OpenAI or stored by Velo Coach.
 - Optional Upstash Redis storage for check-ins across devices.
 - A private app password for the dashboard and API routes.
 - Sample mode before services are configured.
@@ -24,6 +26,13 @@ The dashboard starts with clearly labeled sample data. Once Garmin is configured
 5. Redeploy after adding environment variables.
 
 The Garmin Personal API key is exchanged on the server for a Garmin access token. The app uses that token for API requests and obtains a fresh one at the next sync; Garmin says access tokens last 24 hours or until the Personal API key expires, and refresh tokens are not supported.
+
+## Set up AI coaching
+
+1. In Vercel, add `OPENAI_API_KEY` as an environment variable for Production. Keep it server-side; never add it to browser code or a `NEXT_PUBLIC_` variable.
+2. Redeploy after adding the key.
+3. Sign in and sync Garmin, enter a training goal, then choose “Generate today’s AI plan.” Each generation makes a billable OpenAI API request from your API account. The app sends the selected date, goal, Garmin summary metrics, check-in, and up to 28 recent activity summaries to the Responses API with response storage disabled.
+4. For a nearby route, tap “Suggest a nearby route” and allow location access. Velo Coach creates a cycling or walking/running directions link using your location in that link only. The route provider may process the coordinates to calculate directions; the actual mapped distance can differ from the AI target.
 
 ## Optional check-in syncing
 
@@ -45,4 +54,4 @@ Use `vercel dev` to run the app and API functions locally. Set the same environm
 
 ## Environment variables
 
-See [.env.example](.env.example). Required for Garmin sync are `GARMIN_PERSONAL_API_KEY`, `APP_PASSWORD`, and `SESSION_SECRET`. `KV_REST_API_URL` and `KV_REST_API_TOKEN` are optional and only needed for cross-device check-ins.
+See [.env.example](.env.example). Required for Garmin sync are `GARMIN_PERSONAL_API_KEY`, `APP_PASSWORD`, and `SESSION_SECRET`. `OPENAI_API_KEY` enables AI coaching. `KV_REST_API_URL` and `KV_REST_API_TOKEN` are optional and only needed for cross-device check-ins.

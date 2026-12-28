@@ -51,7 +51,7 @@
           <section class="welcome-row">
             <div>
               <div class="eyebrow date-eyebrow" id="todayDate">MONDAY, DECEMBER 28</div>
-              <h1>Good morning, Markus<span class="wave">✳</span></h1>
+          <h1>Good morning, Markus<span class="wave">✳</span></h1>
               <p class="welcome-subtitle">A clear view of where you are, and what makes sense next.</p>
             </div>
             <div class="date-controls">
@@ -86,7 +86,18 @@
                 <div class="step-row"><span class="step-index">03</span><div><strong>Ease out</strong><small>7 min · gentle cooldown</small></div><span class="step-mark"></span></div>
               </div>
               <div class="workout-foot"><span class="foot-icon">↗</span><span id="workoutWhy">A steady session supports your base without adding a big recovery cost.</span></div>
-              <button class="text-link" id="checkinLink" type="button">Update today’s check-in <span>→</span></button>
+              <div class="ai-coach-controls">
+                <label for="trainingGoal">Your training goal</label>
+                <input id="trainingGoal" type="text" maxlength="240" placeholder="e.g. Build endurance for a 100 km ride" />
+                <button class="primary-button ai-generate" id="generatePlan" type="button">Generate today’s AI plan <span>→</span></button>
+                <p class="ai-status" id="aiStatus" role="status">Sync Garmin first to use your real training data. Your goal is saved on this device.</p>
+                <div id="routeSuggestion" class="route-suggestion" hidden>
+                  <button class="text-link" id="suggestRoute" type="button">Suggest a nearby route <span>→</span></button>
+                  <p id="routeStatus" class="ai-status" role="status"></p>
+                  <a id="routeLink" class="route-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Open cycling route ↗</a>
+                </div>
+              </div>
+              <button class="text-link checkin-link" id="checkinLink" type="button">Update today’s check-in <span>→</span></button>
             </article>
 
             <article class="card signals-card">
