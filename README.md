@@ -7,6 +7,7 @@ The dashboard starts with clearly labeled sample data. Once Garmin is configured
 ## What’s included
 
 - Responsive daily dashboard, recent activities, and seven-day training chart.
+- Separate sleep-duration and training-time trend graphs with week, current month, and six-month views.
 - Garmin Personal API token exchange and server-side requests.
 - Garmin sleep, HRV, Body Battery, resting heart rate, and stress signals where the device/account returns them.
 - Daily energy, soreness, and stress check-in.
@@ -26,6 +27,8 @@ The dashboard starts with clearly labeled sample data. Once Garmin is configured
 5. Redeploy after adding environment variables.
 
 The Garmin Personal API key is exchanged on the server for a Garmin access token. The app uses that token for API requests and obtains a fresh one at the next sync; Garmin says access tokens last 24 hours or until the Personal API key expires, and refresh tokens are not supported.
+
+Trend charts load Garmin sleep history and activities for the selected range after sign-in. The six-month view requests sleep history in date windows and groups results by month; unavailable sleep nights remain blank instead of being shown as zero.
 
 ## Set up AI coaching
 
@@ -55,3 +58,4 @@ Use `vercel dev` to run the app and API functions locally. Set the same environm
 ## Environment variables
 
 See [.env.example](.env.example). Required for Garmin sync are `GARMIN_PERSONAL_API_KEY`, `APP_PASSWORD`, and `SESSION_SECRET`. `OPENAI_API_KEY` enables AI coaching. `KV_REST_API_URL` and `KV_REST_API_TOKEN` are optional and only needed for cross-device check-ins.
+

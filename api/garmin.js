@@ -180,3 +180,11 @@ module.exports = async function garmin(req, res) {
     });
   } catch (error) { return sendError(res, error); }
 };
+
+module.exports.getAccessToken = getAccessToken;
+module.exports.getGarminJSON = getGarminJSON;
+module.exports.url = url;
+module.exports.records = records;
+module.exports.findByKey = findByKey;
+module.exports.safeActivityList = safeActivityList;
+

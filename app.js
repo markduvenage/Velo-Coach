@@ -20,6 +20,8 @@ let liveGarmin = false;
 let syncError = "";
 let currentAiPlan = null;
 let currentAiPlanDate = "";
+let selectedTrendPeriod = "week";
+let trendCache = {};
 
 const $ = (id) => document.getElementById(id);
 function localDateKey(date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`; }
@@ -239,6 +241,100 @@ function renderActivities() {
   updateTrainingAdvice();
 }
 
+function trendRange(period) {
+  const end = new Date(); end.setHours(12, 0, 0, 0);
+  let start = new Date(end);
+  if (period === "week") start.setDate(start.getDate() - 6);
+  else if (period === "month") start = new Date(end.getFullYear(), end.getMonth(), 1, 12);
+  else start = new Date(end.getFullYear(), end.getMonth() - 5, 1, 12);
+  return { start: localDateKey(start), end: localDateKey(end) };
+}
+
+function trendBuckets(period, range, data) {
+  const sleep = new Map((data.sleep || []).map((row) => [row.date, Number(row.sleepHours)]));
+  const minutes = new Map();
+  let sessionCount = 0;
+  for (const activity of data.activities || []) {
+    const value = Number(activity.durationMinutes || 0);
+    if (!activity.date || !value) continue;
+    minutes.set(activity.date, (minutes.get(activity.date) || 0) + value);
+    sessionCount++;
+  }
+  const buckets = [];
+  if (period === "sixmonths") {
+    const first = new Date(`${range.start}T12:00:00`);
+    for (let index = 0; index < 6; index++) {
+      const month = new Date(first.getFullYear(), first.getMonth() + index, 1, 12);
+      const key = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`;
+      const days = Array.from(minutes.keys()).filter((date) => date.startsWith(key));
+      const monthSleep = [...sleep.entries()].filter(([date]) => date.startsWith(key)).map(([, hours]) => hours).filter(Number.isFinite);
+      buckets.push({ label: new Intl.DateTimeFormat(undefined, { month: "short" }).format(month), title: new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(month), sleep: monthSleep.length ? monthSleep.reduce((sum, hours) => sum + hours, 0) / monthSleep.length : null, minutes: days.reduce((sum, date) => sum + minutes.get(date), 0), sessions: [...minutes.entries()].filter(([date]) => date.startsWith(key)).length, nights: monthSleep.length });
+    }
+  } else {
+    const start = new Date(`${range.start}T12:00:00`);
+    const end = new Date(`${range.end}T12:00:00`);
+    for (let date = new Date(start); date <= end; date.setDate(date.getDate() + 1)) {
+      const key = localDateKey(date);
+      const label = period === "week" ? new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date).slice(0, 1) : (date.getDate() === 1 || date.getDate() % 5 === 0 ? String(date.getDate()) : "");
+      buckets.push({ label, title: new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(date), sleep: sleep.has(key) ? sleep.get(key) : null, minutes: minutes.get(key) || 0, sessions: (data.activities || []).filter((activity) => activity.date === key).length, nights: sleep.has(key) ? 1 : 0 });
+    }
+  }
+  return { buckets, sessionCount, sleepCount: (data.sleep || []).length };
+}
+
+function graphMarkup(buckets, type) {
+  const values = buckets.map((bucket) => type === "sleep" ? bucket.sleep : bucket.minutes).filter((value) => value !== null && Number.isFinite(value));
+  const max = type === "sleep" ? Math.max(9, Math.ceil(Math.max(0, ...values))) : Math.max(60, ...values);
+  const bars = buckets.map((bucket) => {
+    const value = type === "sleep" ? bucket.sleep : bucket.minutes;
+    const missing = value === null || !Number.isFinite(value);
+    const height = missing || value <= 0 ? 0 : Math.max(4, Math.round((value / max) * 100));
+    const displayValue = missing ? "No sleep data" : type === "sleep" ? `${value.toFixed(1)} hours` : `${Math.round(value)} training minutes`;
+    const className = type === "sleep" ? "sleep-trend-bar" : "training-trend-bar";
+    const number = type === "sleep" ? (missing ? "" : `${value.toFixed(1)}h`) : (value > 0 && buckets.length <= 7 ? `${Math.round(value)}m` : "");
+    return `<div class="trend-column" title="${escapeHtml(`${bucket.title}: ${displayValue}`)}"><span class="trend-number">${number}</span><div class="trend-bar-track"><div class="trend-bar ${className}${missing || value <= 0 ? " missing" : ""}" style="height:${height}%"></div></div><span class="trend-label">${escapeHtml(bucket.label)}</span></div>`;
+  }).join("");
+  return `<div class="trend-bars" style="--trend-count:${buckets.length}">${bars}</div>`;
+}
+
+function renderTrends(period, range, data) {
+  const { buckets, sessionCount, sleepCount } = trendBuckets(period, range, data);
+  $("sleepTrendGraph").innerHTML = graphMarkup(buckets, "sleep");
+  $("trainingTrendGraph").innerHTML = graphMarkup(buckets, "training");
+  const sleepValues = buckets.map((bucket) => bucket.sleep).filter((value) => value !== null && Number.isFinite(value));
+  const avgSleep = sleepValues.length ? sleepValues.reduce((sum, value) => sum + value, 0) / sleepValues.length : null;
+  $("sleepTrendSummary").textContent = avgSleep === null ? "No sleep summaries were returned for this period." : period === "sixmonths" ? `Average ${avgSleep.toFixed(1)} hours across ${sleepCount} recorded nights.` : `Average ${avgSleep.toFixed(1)} hours across ${sleepCount} recorded ${sleepCount === 1 ? "night" : "nights"}.`;
+  const totalMinutes = buckets.reduce((sum, bucket) => sum + bucket.minutes, 0);
+  const totalHours = Math.floor(totalMinutes / 60);
+  $("trainingTrendSummary").textContent = `${totalHours ? `${totalHours}h ` : ""}${totalMinutes % 60}m across ${sessionCount} ${sessionCount === 1 ? "session" : "sessions"}.`;
+}
+
+async function loadTrends(period = selectedTrendPeriod, force = false) {
+  selectedTrendPeriod = period;
+  document.querySelectorAll("[data-trend-period]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.trendPeriod === period)));
+  if (!authenticated || !liveGarmin) {
+    $("sleepTrendSummary").textContent = "Sign in and sync Garmin to view your sleep history.";
+    $("trainingTrendSummary").textContent = "Sign in and sync Garmin to view your training history.";
+    $("sleepTrendGraph").innerHTML = "";
+    $("trainingTrendGraph").innerHTML = "";
+    return;
+  }
+  const range = trendRange(period);
+  const cacheKey = `${period}:${range.start}:${range.end}`;
+  if (!force && trendCache[cacheKey]) { renderTrends(period, range, trendCache[cacheKey]); return; }
+  $("sleepTrendSummary").textContent = "Loading Garmin sleep history…";
+  $("trainingTrendSummary").textContent = "Loading Garmin activity history…";
+  try {
+    const data = await api(`/api/trends?start=${encodeURIComponent(range.start)}&end=${encodeURIComponent(range.end)}`);
+    trendCache[cacheKey] = data;
+    renderTrends(period, range, data);
+    if (data.sleepPartial || data.activitiesPartial) $("sleepTrendSummary").textContent += " Some Garmin history may be incomplete.";
+  } catch (error) {
+    $("sleepTrendSummary").textContent = error.message;
+    $("trainingTrendSummary").textContent = "Trend data couldn’t be loaded.";
+  }
+}
+
 function relativeDate(key) {
   const diff = daysSince(key);
   if (diff === 0) return "Today";
@@ -300,7 +396,7 @@ async function initialize() {
   renderActivities();
   if (await checkSession()) {
     await loadCheckinForDate();
-    try { await loadGarminData(); }
+    try { await loadGarminData(); await loadTrends(); }
     catch (error) { syncError = error.message; }
   }
 }
@@ -314,6 +410,7 @@ $("loginClose").addEventListener("click", () => hideModal("loginBackdrop"));
 document.addEventListener("keydown", (event) => { if (event.key === "Escape") ["modalBackdrop", "connectBackdrop", "loginBackdrop"].forEach(hideModal); });
 $("datePrev").addEventListener("click", () => { selectedOffset = Math.max(-6, selectedOffset - 1); updateDate(); });
 $("dateNext").addEventListener("click", () => { selectedOffset = Math.min(0, selectedOffset + 1); updateDate(); });
+[...document.querySelectorAll("[data-trend-period]")].forEach((button) => button.addEventListener("click", () => { void loadTrends(button.dataset.trendPeriod); }));
 [$("energyInput"), $("sorenessInput"), $("stressInput")].forEach((input) => input.addEventListener("input", updateSliderOutputs));
 
 const savedGoal = localStorage.getItem("velo-coach-training-goal");
@@ -409,6 +506,8 @@ async function syncGarminNow() {
   setStatus("garminStatus", "Reading your Garmin summaries…");
   try {
     const data = await loadGarminData();
+    trendCache = {};
+    await loadTrends(selectedTrendPeriod, true);
     const count = Array.isArray(data.activities) ? data.activities.length : 0;
     const activityText = `${count} recent ${count === 1 ? "activity" : "activities"}`;
     setStatus("garminStatus", data.partial
@@ -445,8 +544,9 @@ $("loginForm").addEventListener("submit", async (event) => {
 $("profileButton").addEventListener("click", async () => {
   if (authenticated) {
     try { await api("/api/session", { method: "DELETE" }); } catch { /* The signed cookie will expire with the browser. */ }
-    authenticated = false; liveGarmin = false; hasUserCheckin = false; currentMetrics = { ...demo.metrics }; activities = demo.activities;
+    authenticated = false; liveGarmin = false; hasUserCheckin = false; trendCache = {}; currentMetrics = { ...demo.metrics }; activities = demo.activities;
     applyCheckin(demo.checkin); updateSourcePill("Sample data"); renderActivities();
+    void loadTrends();
     $("connectButton").innerHTML = '<span class="connect-glyph">↗</span><span>Sync Garmin</span>';
     return;
   }
@@ -460,3 +560,4 @@ $("whyLink").addEventListener("click", (event) => { event.preventDefault(); show
 $("viewTraining").addEventListener("click", (event) => { event.preventDefault(); document.querySelector("#training").scrollIntoView({ behavior: "smooth" }); });
 
 initialize();
+

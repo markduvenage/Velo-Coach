@@ -72,7 +72,7 @@
             </div>
           </section>
 
-          <section class="dashboard-grid" id="trends">
+          <section class="dashboard-grid">
             <article class="card workout-card" id="training">
               <div class="card-head">
                 <div><div class="eyebrow">TODAY’S SESSION</div><h2 id="workoutTitle">Steady aerobic</h2></div>
@@ -130,6 +130,31 @@
             </article>
           </section>
 
+          <section class="trend-section" id="trends">
+            <div class="trend-section-head">
+              <div><div class="eyebrow">YOUR HISTORY</div><h2>Trends over time</h2><p>See how your sleep and training are changing together.</p></div>
+              <div class="trend-period" role="group" aria-label="Trend date range">
+                <button type="button" data-trend-period="week" aria-pressed="true">Week</button>
+                <button type="button" data-trend-period="month" aria-pressed="false">Month</button>
+                <button type="button" data-trend-period="sixmonths" aria-pressed="false">6 months</button>
+              </div>
+            </div>
+            <div class="trend-grid">
+              <article class="card trend-card">
+                <div class="card-head"><div><div class="eyebrow">RECOVERY</div><h2>Sleep duration</h2></div><span class="trend-unit">HOURS</span></div>
+                <p class="trend-caption" id="sleepTrendSummary">Sync Garmin to load sleep history.</p>
+                <div class="trend-graph" id="sleepTrendGraph" role="img" aria-label="Sleep duration trend"></div>
+                <div class="trend-legend"><span><i class="sleep-legend-dot"></i>Hours slept</span><span>Missing nights are left blank</span></div>
+              </article>
+              <article class="card trend-card">
+                <div class="card-head"><div><div class="eyebrow">TRAINING LOAD</div><h2>Training time</h2></div><span class="trend-unit">MINUTES</span></div>
+                <p class="trend-caption" id="trainingTrendSummary">Sync Garmin to load your activity history.</p>
+                <div class="trend-graph" id="trainingTrendGraph" role="img" aria-label="Training time trend"></div>
+                <div class="trend-legend"><span><i class="training-legend-dot"></i>Training minutes</span><span>Based on recorded activities</span></div>
+              </article>
+            </div>
+          </section>
+
           <section class="bottom-note"><span class="bottom-spark">✳</span><p><strong>Training is a conversation.</strong> Use this suggestion as a starting point, and adjust for how you feel in the moment.</p><a href="#" id="whyLink">How this works <span>↗</span></a></section>
           <footer class="footer"><span>VELO COACH · PERSONAL TRAINING COACH</span><span>Built around your day.</span></footer>
         </div>
@@ -180,3 +205,4 @@
     <script src="/app.js" defer></script>
   </body>
 </html>
+
