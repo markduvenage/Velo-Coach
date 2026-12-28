@@ -299,6 +299,8 @@ function graphMarkup(buckets, type) {
 
 function renderTrends(period, range, data) {
   const { buckets, sessionCount, sleepCount } = trendBuckets(period, range, data);
+  $("sleepLegendLabel").textContent = period === "sixmonths" ? "Monthly average sleep" : "Hours slept";
+  $("trainingLegendLabel").textContent = period === "sixmonths" ? "Monthly training total" : "Training minutes";
   $("sleepTrendGraph").innerHTML = graphMarkup(buckets, "sleep");
   $("trainingTrendGraph").innerHTML = graphMarkup(buckets, "training");
   const sleepValues = buckets.map((bucket) => bucket.sleep).filter((value) => value !== null && Number.isFinite(value));
