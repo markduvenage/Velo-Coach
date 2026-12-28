@@ -1,0 +1,326 @@
+const demo = {
+  metrics: { sleepHours: 7.8, sleepScore: 82, hrv: 58, hrvBaseline: 54, bodyBattery: 76, restingHeartRate: 49, stressLevel: 32 },
+  checkin: { energy: 4, soreness: 2, stress: 2 },
+  activities: [
+    { id: "demo-1", name: "Easy run", sport: "Run", date: daysAgo(1), durationMinutes: 42, distanceKm: 5.8, url: "#" },
+    { id: "demo-2", name: "Outdoor ride", sport: "Ride", date: daysAgo(2), durationMinutes: 72, distanceKm: 28.4, url: "#" },
+    { id: "demo-3", name: "Progression run", sport: "Run", date: daysAgo(3), durationMinutes: 48, distanceKm: 7.1, url: "#" },
+    { id: "demo-4", name: "Strength training", sport: "WeightTraining", date: daysAgo(5), durationMinutes: 52, distanceKm: 0, url: "#" },
+    { id: "demo-5", name: "Recovery jog", sport: "Run", date: daysAgo(6), durationMinutes: 44, distanceKm: 6.2, url: "#" }
+  ]
+};
+
+let activities = demo.activities;
+let currentMetrics = { ...demo.metrics };
+let currentCheckin = { ...demo.checkin };
+let selectedOffset = 0;
+let authenticated = false;
+let liveGarmin = false;
+let syncError = "";
+
+const $ = (id) => document.getElementById(id);
+const localDateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+function daysAgo(count) { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - count); return localDateKey(d); }
+function selectedDate() { const date = new Date(); date.setHours(12, 0, 0, 0); date.setDate(date.getDate() + selectedOffset); return date; }
+function fmtDate(date, options = { month: "long", day: "numeric" }) { return new Intl.DateTimeFormat(undefined, options).format(date); }
+function escapeHtml(value) { return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch])); }
+function showModal(id) { $(id).hidden = false; document.body.classList.add("modal-open"); const first = $(id).querySelector("input,button,a"); if (first) setTimeout(() => first.focus(), 30); }
+function hideModal(id) { $(id).hidden = true; if (!["modalBackdrop", "connectBackdrop", "loginBackdrop"].some((x) => !$(x).hidden)) document.body.classList.remove("modal-open"); }
+function setStatus(id, text, error = false) { const el = $(id); el.textContent = text; el.style.color = error ? "#bd6b5c" : "#839087"; }
+async function api(path, options = {}) {
+  const response = await fetch(path, { credentials: "same-origin", cache: "no-store", ...options, headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...(options.headers || {}) } });
+  let payload = {};
+  try { payload = await response.json(); } catch { /* The UI will show a plain fallback below. */ }
+  if (!response.ok) throw new Error(payload.error || `Request failed (${response.status}).`);
+  return payload;
+}
+
+function applyCheckin(checkin) {
+  currentCheckin = { ...demo.checkin, ...checkin };
+  $("energyInput").value = currentCheckin.energy;
+  $("sorenessInput").value = currentCheckin.soreness;
+  $("stressInput").value = currentCheckin.stress;
+  updateSliderOutputs();
+  updateSignals();
+  updateTrainingAdvice();
+}
+
+function updateSliderOutputs() {
+  $("energyOutput").value = `${$("energyInput").value} / 5`;
+  $("sorenessOutput").value = `${$("sorenessInput").value} / 5`;
+  $("stressOutput").value = `${$("stressInput").value} / 5`;
+}
+
+function daysSince(key) {
+  const date = new Date(`${key}T12:00:00`);
+  const today = new Date(); today.setHours(12, 0, 0, 0);
+  return Math.round((today - date) / 86400000);
+}
+
+function readinessScore() {
+  const sleep = currentMetrics.sleepHours === null || currentMetrics.sleepHours === undefined ? (liveGarmin ? 7 : demo.metrics.sleepHours) : Number(currentMetrics.sleepHours);
+  const energy = Number(currentCheckin.energy);
+  const soreness = Number(currentCheckin.soreness);
+  const stress = Number(currentCheckin.stress);
+  const battery = currentMetrics.bodyBattery === null || currentMetrics.bodyBattery === undefined ? (liveGarmin ? 50 : demo.metrics.bodyBattery) : Number(currentMetrics.bodyBattery);
+  const garminStress = currentMetrics.stressLevel;
+  const hrv = currentMetrics.hrv;
+  const hrvBaseline = currentMetrics.hrvBaseline;
+  const relativeDays = (activity) => daysSince(activity.date) - selectedOffset;
+  const recentMinutes = activities.filter((a) => relativeDays(a) >= 0 && relativeDays(a) <= 2).reduce((sum, a) => sum + a.durationMinutes, 0);
+  const hrvContribution = hrv !== null && hrv !== undefined && hrvBaseline !== null && hrvBaseline !== undefined
+    ? Math.max(-8, Math.min(8, (Number(hrv) - Number(hrvBaseline)) * 0.5))
+    : 0;
+  const stressContribution = garminStress === null || garminStress === undefined ? 0 : Math.max(-6, Math.min(5, (45 - Number(garminStress)) * 0.12));
+  let score = 64 + (sleep - 7) * 4 + (energy - 3) * 4 + (3 - soreness) * 4 + (3 - stress) * 3 + (battery - 50) * 0.25 + hrvContribution + stressContribution;
+  if (recentMinutes > 100) score -= 6;
+  else if (recentMinutes > 70) score -= 3;
+  return Math.max(25, Math.min(96, Math.round(score)));
+}
+
+function updateSignals() {
+  const sleep = currentMetrics.sleepHours === null || currentMetrics.sleepHours === undefined ? (liveGarmin ? null : demo.metrics.sleepHours) : Number(currentMetrics.sleepHours);
+  const sleepScore = currentMetrics.sleepScore;
+  const hrv = currentMetrics.hrv;
+  const hrvBaseline = currentMetrics.hrvBaseline;
+  const battery = currentMetrics.bodyBattery;
+  const garminStress = currentMetrics.stressLevel;
+  const energy = Number(currentCheckin.energy);
+  const soreness = Number(currentCheckin.soreness);
+  const stress = Number(currentCheckin.stress);
+  $("sleepValue").textContent = sleep === null ? "—" : `${Math.floor(sleep)}h ${String(Math.round((sleep % 1) * 60)).padStart(2, "0")}m`;
+  $("sleepHint").textContent = sleep === null ? "Not available from Garmin today" : sleepScore !== null && sleepScore !== undefined ? `Garmin score ${Math.round(sleepScore)} / 100` : liveGarmin ? "Garmin sleep summary" : "Sample sleep value";
+  $("sleepQuality").textContent = sleep === null ? "—" : sleep >= 7.5 ? "GOOD" : sleep >= 6.5 ? "OKAY" : "LOW";
+  $("sleepQuality").className = `signal-quality ${sleep === null ? "neutral" : sleep >= 7.5 ? "good" : "neutral"}`;
+  $("hrvValue").textContent = hrv === null || hrv === undefined ? "—" : `${Math.round(hrv)} ms`;
+  const hrvDifference = Number(hrv) - Number(hrvBaseline);
+  $("hrvHint").textContent = hrv === null || hrv === undefined ? "Not available from Garmin today" : hrvBaseline !== null && hrvBaseline !== undefined ? `${hrvDifference >= 0 ? "+" : ""}${Math.round(hrvDifference)} ms vs. weekly average` : "Overnight average";
+  $("hrvQuality").textContent = hrv === null || hrv === undefined ? "—" : hrvBaseline === null || hrvBaseline === undefined ? "TRACK" : hrvDifference >= -3 ? "GOOD" : "LOWER";
+  $("hrvQuality").className = `signal-quality ${hrv === null || hrv === undefined || hrvBaseline === null || hrvBaseline === undefined ? "neutral" : hrvDifference >= -3 ? "good" : "neutral"}`;
+  $("batteryValue").textContent = battery === null || battery === undefined ? "—" : `${Math.round(battery)} / 100`;
+  $("batteryHint").textContent = battery === null || battery === undefined ? "Not available from Garmin today" : battery >= 70 ? "Plenty in reserve" : battery >= 45 ? "Some room to move" : "Keep today light";
+  $("batteryQuality").textContent = battery === null || battery === undefined ? "—" : battery >= 65 ? "GOOD" : battery >= 45 ? "OKAY" : "LOW";
+  $("batteryQuality").className = `signal-quality ${battery === null || battery === undefined ? "neutral" : battery >= 65 ? "good" : battery >= 45 ? "neutral" : "high"}`;
+  $("garminStressValue").textContent = garminStress === null || garminStress === undefined ? "—" : `${Math.round(garminStress)} / 100`;
+  $("garminStressHint").textContent = garminStress === null || garminStress === undefined ? "Not available from Garmin today" : "Average stress level";
+  $("garminStressQuality").textContent = garminStress === null || garminStress === undefined ? "—" : garminStress <= 25 ? "LOW" : garminStress <= 50 ? "MID" : "HIGH";
+  $("garminStressQuality").className = `signal-quality ${garminStress === null || garminStress === undefined ? "neutral" : garminStress <= 25 ? "good" : garminStress <= 50 ? "neutral" : "high"}`;
+  $("dataNote").textContent = liveGarmin
+    ? `Garmin: sleep, HRV, Body Battery, and stress. Your check-in: energy ${energy}/5, soreness ${soreness}/5, self stress ${stress}/5.`
+    : `Sample Garmin signals. Your check-in: energy ${energy}/5, soreness ${soreness}/5, self stress ${stress}/5.`;
+}
+
+function updateTrainingAdvice() {
+  const score = readinessScore();
+  const relativeDays = (activity) => daysSince(activity.date) - selectedOffset;
+  const recentMinutes = activities.filter((a) => relativeDays(a) >= 0 && relativeDays(a) <= 2).reduce((sum, a) => sum + a.durationMinutes, 0);
+  const weekMinutes = activities.filter((a) => relativeDays(a) >= 0 && relativeDays(a) < 7).reduce((sum, a) => sum + a.durationMinutes, 0);
+  const soreness = Number(currentCheckin.soreness);
+  const energy = Number(currentCheckin.energy);
+  let title, type, duration, tag, effort, why, summary, steps;
+  if (score < 48 || soreness >= 5) {
+    title = "Recovery first"; type = "Walk or full rest"; duration = 25; tag = "RECOVER"; effort = "Very easy";
+    why = "Your Garmin signals and check-in point to recovery today. A short walk is enough; rest is a productive option too.";
+    summary = "Your body is asking for a lighter day. Let recovery do some of the work, and come back when you feel more settled.";
+    steps = [["Take the pressure off", "20–25 min · easy walk or full rest"], ["Check in again", "Notice whether energy comes back later"]];
+  } else if (score < 66 || recentMinutes > 100 || (weekMinutes > 300 && energy < 4)) {
+    title = "Easy reset"; type = "Light aerobic"; duration = 30; tag = "EASY"; effort = "Keep it conversational";
+    why = "A gentle session keeps your rhythm while leaving room for sleep and recovery to catch up.";
+    summary = "You can keep the habit today, but there’s no need to chase a hard effort. Leave feeling better than you started.";
+    steps = [["Warm into it", "8 min · easy and unhurried"], ["Stay relaxed", "15 min · nose-breathing pace"], ["Wind down", "7 min · gentle cooldown"]];
+  } else if (score >= 80 && weekMinutes < 260 && recentMinutes < 70) {
+    title = "Steady aerobic"; type = "Easy run, ride, or walk"; duration = 42; tag = "BUILD"; effort = "Comfortable effort";
+    why = "Your Garmin signals look positive and recent training leaves room to build. Keep this smooth and finish with plenty in reserve.";
+    summary = "Your recovery looks ready for a focused base session. Keep today smooth, then give yourself an easy landing.";
+    steps = [["Settle in", "10 min · relaxed, conversational"], ["Find your rhythm", "25 min · smooth and steady"], ["Ease out", "7 min · gentle cooldown"]];
+  } else {
+    title = "Steady aerobic"; type = "Easy aerobic"; duration = 38; tag = "STEADY"; effort = "Smooth, not forced";
+    why = "Your signals are steady. A relaxed aerobic session supports consistency without adding unnecessary strain.";
+    summary = "You’re in a good place for an uncomplicated session. Keep your effort smooth and let consistency lead.";
+    steps = [["Settle in", "8 min · easy movement"], ["Stay steady", "24 min · conversational pace"], ["Ease out", "6 min · gentle cooldown"]];
+  }
+  $("readinessScore").textContent = score;
+  $("readinessRing").style.background = `conic-gradient(${score < 50 ? "#c99075" : score < 68 ? "#c8ad75" : "#6f9a75"} 0 ${score}%, #dce8da ${score}% 100%)`;
+  $("readinessRing").setAttribute("aria-label", `Readiness estimate ${score} out of 100`);
+  $("coachUpdated").textContent = score >= 80 ? "A GOOD DAY TO BUILD" : score >= 65 ? "KEEP IT STEADY" : "MAKE ROOM TO RECOVER";
+  $("coachSummary").textContent = summary;
+  $("workoutTitle").textContent = title;
+  $("workoutType").textContent = type;
+  $("workoutMinutes").textContent = duration;
+  $("workoutTag").textContent = tag;
+  $("workoutEffort").textContent = effort;
+  $("workoutWhy").textContent = why;
+  $("workoutSteps").innerHTML = steps.map((step, index) => `<div class="step-row"><span class="step-index">${String(index + 1).padStart(2, "0")}</span><div><strong>${escapeHtml(step[0])}</strong><small>${escapeHtml(step[1])}</small></div><span class="step-mark"></span></div>`).join("");
+}
+
+function renderActivities() {
+  const now = new Date(); now.setHours(23, 59, 59, 999);
+  const windowStart = new Date(); windowStart.setHours(0, 0, 0, 0); windowStart.setDate(windowStart.getDate() - 6);
+  const week = activities.filter((item) => { const date = new Date(`${item.date}T12:00:00`); return date >= windowStart && date <= now; });
+  const minutes = week.reduce((sum, item) => sum + Number(item.durationMinutes || 0), 0);
+  const hours = Math.floor(minutes / 60);
+  $("weekHours").textContent = `${hours ? `${hours}h ` : ""}${minutes % 60}m`;
+  $("activityCount").textContent = week.length;
+  const bars = [];
+  const max = Math.max(60, ...Array.from({ length: 7 }, (_, i) => {
+    const day = new Date(); day.setHours(12, 0, 0, 0); day.setDate(day.getDate() - (6 - i));
+    const key = localDateKey(day);
+    return week.filter((a) => a.date === key).reduce((sum, a) => sum + Number(a.durationMinutes || 0), 0);
+  }));
+  for (let i = 0; i < 7; i++) {
+    const day = new Date(); day.setHours(12, 0, 0, 0); day.setDate(day.getDate() - (6 - i));
+    const key = localDateKey(day);
+    const value = week.filter((a) => a.date === key).reduce((sum, a) => sum + Number(a.durationMinutes || 0), 0);
+    const height = value ? Math.max(8, Math.round((value / max) * 52)) : 3;
+    bars.push(`<div class="chart-day ${i === 6 ? "today" : ""}"><div class="bar-track"><div class="bar-fill" style="height:${height}px" title="${value} minutes"></div></div><span>${new Intl.DateTimeFormat(undefined, { weekday: "narrow" }).format(day)}</span></div>`);
+  }
+  $("weekChart").innerHTML = bars.join("");
+  $("activityList").innerHTML = activities.slice(0, 3).map((item) => {
+    const sport = String(item.sport || "Activity");
+    const isRide = /ride|cycle|bike/i.test(sport);
+    const isRun = /run|walk|hike/i.test(sport);
+    const iconClass = isRide ? "ride-type" : "run-type";
+    const dateText = relativeDate(item.date);
+    const distance = Number(item.distanceKm || 0);
+    const dateLink = item.url && item.url !== "#" ? `<a class="garmin-link" href="${escapeHtml(item.url)}" target="_blank" rel="noreferrer">View on Garmin Connect</a>` : "";
+    return `<div class="activity-row"><div class="activity-type ${iconClass}">${isRide ? "↗" : isRun ? "↗" : "◌"}</div><div class="activity-name"><strong>${escapeHtml(item.name || sport)}</strong><small>${escapeHtml(dateText)} · ${Math.round(item.durationMinutes || 0)} min</small>${dateLink}</div><div class="activity-distance">${distance ? `${distance.toFixed(1)} <small>km</small>` : `${Math.round(item.durationMinutes || 0)} <small>min</small>`}</div>${item.url && item.url !== "#" ? "" : `<span class="activity-arrow">↗</span>`}</div>`;
+  }).join("") || `<div class="empty-activities">No recent activities yet. Sync Garmin to start mapping your training.</div>`;
+  updateSignals();
+  updateTrainingAdvice();
+}
+
+function relativeDate(key) {
+  const diff = daysSince(key);
+  if (diff === 0) return "Today";
+  if (diff === 1) return "Yesterday";
+  if (diff < 7) return new Intl.DateTimeFormat(undefined, { weekday: "long" }).format(new Date(`${key}T12:00:00`));
+  return fmtDate(new Date(`${key}T12:00:00`), { month: "short", day: "numeric" });
+}
+
+async function loadCheckinForDate() {
+  const key = localDateKey(selectedDate());
+  const local = localStorage.getItem(`velo-coach-checkin:${key}`);
+  if (local) {
+    try { applyCheckin(JSON.parse(local)); } catch { applyCheckin(demo.checkin); }
+  } else applyCheckin(demo.checkin);
+  if (authenticated) {
+    try {
+      const data = await api(`/api/checkin?date=${encodeURIComponent(key)}`);
+      if (data.checkin) { applyCheckin(data.checkin); localStorage.setItem(`velo-coach-checkin:${key}`, JSON.stringify(data.checkin)); }
+    } catch { /* Check-ins can still be kept in this browser. */ }
+  }
+}
+
+function updateSourcePill(label, isLive = false) {
+  $("sourcePill").innerHTML = `<span class="source-dot ${isLive ? "live" : ""}"></span><span>${escapeHtml(label)}</span>`;
+}
+
+async function loadGarminData() {
+  const date = localDateKey(selectedDate());
+  const data = await api(`/api/garmin?date=${encodeURIComponent(date)}&days=28`);
+  activities = Array.isArray(data.activities) ? data.activities : [];
+  currentMetrics = { ...demo.metrics, ...(data.metrics || {}) };
+  liveGarmin = true;
+  syncError = data.partial ? "Garmin connected. Some metrics weren’t available for this date." : "";
+  updateSourcePill("Garmin synced", true);
+  $("connectButton").innerHTML = '<span class="connect-glyph">↻</span><span>Sync Garmin</span>';
+  renderActivities();
+  return data;
+}
+
+async function checkSession() {
+  try { const data = await api("/api/session"); authenticated = Boolean(data.authenticated); return authenticated; }
+  catch { authenticated = false; return false; }
+}
+
+function updateDate() {
+  const date = selectedDate();
+  $("todayDate").textContent = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(date).toUpperCase();
+  $("dateLabel").textContent = selectedOffset === 0 ? "Today" : selectedOffset === -1 ? "Yesterday" : fmtDate(date, { month: "short", day: "numeric" });
+  $("dateNext").disabled = selectedOffset >= 0;
+  void loadCheckinForDate();
+  if (authenticated && liveGarmin) void loadGarminData().catch((error) => { syncError = error.message; });
+}
+
+async function initialize() {
+  updateDate();
+  renderActivities();
+  if (await checkSession()) {
+    await loadCheckinForDate();
+    try { await loadGarminData(); }
+    catch (error) { syncError = error.message; }
+  }
+}
+
+$("openCheckin").addEventListener("click", () => { applyCheckin(currentCheckin); showModal("modalBackdrop"); });
+$("checkinLink").addEventListener("click", () => { applyCheckin(currentCheckin); showModal("modalBackdrop"); });
+$("modalClose").addEventListener("click", () => hideModal("modalBackdrop"));
+$("connectClose").addEventListener("click", () => hideModal("connectBackdrop"));
+$("loginClose").addEventListener("click", () => hideModal("loginBackdrop"));
+[$("modalBackdrop"), $("connectBackdrop"), $("loginBackdrop")].forEach((backdrop) => backdrop.addEventListener("click", (event) => { if (event.target === backdrop) hideModal(backdrop.id); }));
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") ["modalBackdrop", "connectBackdrop", "loginBackdrop"].forEach(hideModal); });
+$("datePrev").addEventListener("click", () => { selectedOffset = Math.max(-6, selectedOffset - 1); updateDate(); });
+$("dateNext").addEventListener("click", () => { selectedOffset = Math.min(0, selectedOffset + 1); updateDate(); });
+[$("energyInput"), $("sorenessInput"), $("stressInput")].forEach((input) => input.addEventListener("input", updateSliderOutputs));
+
+$("checkinForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const checkin = { energy: Number($("energyInput").value), soreness: Number($("sorenessInput").value), stress: Number($("stressInput").value), updatedAt: new Date().toISOString() };
+  const key = localDateKey(selectedDate());
+  localStorage.setItem(`velo-coach-checkin:${key}`, JSON.stringify(checkin));
+  applyCheckin(checkin);
+  if (authenticated) {
+    try { await api("/api/checkin", { method: "POST", body: JSON.stringify({ date: key, checkin }) }); setStatus("modalStatus", "Saved to your private training space."); }
+    catch (error) { setStatus("modalStatus", `Saved on this device. ${error.message}`, true); }
+  } else setStatus("modalStatus", "Saved on this device. Sign in to sync this check-in across devices.");
+  setTimeout(() => hideModal("modalBackdrop"), 650);
+});
+
+$("connectButton").addEventListener("click", async () => {
+  if (!authenticated) { setStatus("loginStatus", ""); showModal("loginBackdrop"); return; }
+  setStatus("garminStatus", syncError || "");
+  showModal("connectBackdrop");
+});
+
+$("syncGarmin").addEventListener("click", async () => {
+  const button = $("syncGarmin"); button.disabled = true;
+  setStatus("garminStatus", "Reading your Garmin summaries…");
+  try {
+    const data = await loadGarminData();
+    setStatus("garminStatus", data.partial ? "Synced. One or more Garmin summaries were unavailable today." : "Garmin training and recovery data are up to date.");
+    setTimeout(() => hideModal("connectBackdrop"), 700);
+  } catch (error) { syncError = error.message; setStatus("garminStatus", error.message, true); }
+  finally { button.disabled = false; }
+});
+
+$("loginForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector("button"); button.disabled = true;
+  try {
+    await api("/api/session", { method: "POST", body: JSON.stringify({ password: $("appPassword").value }) });
+    authenticated = true; $("appPassword").value = ""; hideModal("loginBackdrop"); showModal("connectBackdrop");
+    await loadCheckinForDate();
+    try { await loadGarminData(); setStatus("garminStatus", "Garmin data are up to date."); }
+    catch (error) { syncError = error.message; setStatus("garminStatus", error.message, true); }
+  } catch (error) { setStatus("loginStatus", error.message, true); }
+  finally { button.disabled = false; }
+});
+
+$("profileButton").addEventListener("click", async () => {
+  if (authenticated) {
+    try { await api("/api/session", { method: "DELETE" }); } catch { /* The signed cookie will expire with the browser. */ }
+    authenticated = false; liveGarmin = false; currentMetrics = { ...demo.metrics }; activities = demo.activities;
+    applyCheckin(demo.checkin); updateSourcePill("Sample data"); renderActivities();
+    $("connectButton").innerHTML = '<span class="connect-glyph">↗</span><span>Sync Garmin</span>';
+    return;
+  }
+  showModal("loginBackdrop");
+});
+
+$("mobileMenu").addEventListener("click", () => $("sidebar").classList.toggle("open"));
+$("sidebar").querySelectorAll(".nav-item").forEach((link) => link.addEventListener("click", () => { $("sidebar").classList.remove("open"); $("sidebar").querySelectorAll(".nav-item").forEach((item) => item.classList.remove("active")); link.classList.add("active"); }));
+$("helpButton").addEventListener("click", () => { showModal("connectBackdrop"); setStatus("garminStatus", "The readiness estimate combines Garmin sleep, HRV, Body Battery, recent training, and your check-in. It’s a personal guide, not a medical measure."); });
+$("whyLink").addEventListener("click", (event) => { event.preventDefault(); showModal("connectBackdrop"); setStatus("garminStatus", "The readiness estimate combines Garmin sleep, HRV, Body Battery, recent training, and your check-in. It’s a personal guide, not a medical measure."); });
+$("viewTraining").addEventListener("click", (event) => { event.preventDefault(); document.querySelector("#training").scrollIntoView({ behavior: "smooth" }); });
+
+initialize();

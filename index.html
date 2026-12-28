@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f4f6f1" />
+    <meta name="description" content="A personal training coach that adapts your plan to your recent training and daily check-in." />
+    <title>Velo Coach — your training, in context</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" id="sidebar">
+        <a class="brand" href="#today" aria-label="Velo Coach home">
+          <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+          <span>Velo Coach</span>
+        </a>
+        <div class="side-label">YOUR SPACE</div>
+        <nav class="main-nav" aria-label="Main navigation">
+          <a class="nav-item active" href="#today" data-nav="today"><span class="nav-icon">◒</span><span>Today</span></a>
+          <a class="nav-item" href="#training" data-nav="training"><span class="nav-icon">▥</span><span>Training</span></a>
+          <a class="nav-item" href="#trends" data-nav="trends"><span class="nav-icon">⌁</span><span>Trends</span></a>
+        </nav>
+        <div class="side-spacer"></div>
+        <div class="sidebar-note">
+          <span class="note-spark">✳</span>
+          <p>Consistency is a skill.<br />We’ll help you practice it.</p>
+        </div>
+        <button class="profile-button" id="profileButton" type="button" aria-label="Open account and connection settings">
+          <span class="avatar">A</span>
+          <span class="profile-copy"><strong>Alex Morgan</strong><small>Personal coach</small></span>
+          <span class="profile-more">···</span>
+        </button>
+      </aside>
+
+      <main class="main-content" id="today">
+        <header class="topbar">
+          <button class="mobile-menu" id="mobileMenu" aria-label="Toggle menu" type="button">☰</button>
+          <div class="breadcrumbs"><span>My training</span><span class="crumb-slash">/</span><strong>Today</strong></div>
+          <div class="top-actions">
+            <div class="source-pill" id="sourcePill"><span class="source-dot"></span><span>Sample data</span></div>
+            <button class="icon-button" id="helpButton" type="button" aria-label="Help">?</button>
+            <button class="connect-button" id="connectButton" type="button"><span class="connect-glyph">↗</span><span>Sync Garmin</span></button>
+          </div>
+        </header>
+
+        <div class="page-wrap">
+          <section class="welcome-row">
+            <div>
+              <div class="eyebrow date-eyebrow" id="todayDate">MONDAY, DECEMBER 28</div>
+              <h1>Good morning, Alex<span class="wave">✳</span></h1>
+              <p class="welcome-subtitle">A clear view of where you are, and what makes sense next.</p>
+            </div>
+            <div class="date-controls">
+              <button class="date-arrow" type="button" id="datePrev" aria-label="Previous day">‹</button>
+              <span id="dateLabel">Today</span>
+              <button class="date-arrow" type="button" id="dateNext" aria-label="Next day">›</button>
+            </div>
+          </section>
+
+          <section class="coach-banner" aria-label="Coach summary">
+            <div class="coach-avatar"><span>✦</span></div>
+            <div class="coach-copy">
+              <div class="coach-title-row"><span class="coach-label">READINESS ESTIMATE</span><span class="coach-updated" id="coachUpdated">A GOOD DAY TO BUILD</span></div>
+              <p id="coachSummary">You’ve stacked a steady week, and your recovery looks ready for a little more. Keep today focused, then give yourself an easy landing.</p>
+            </div>
+            <div class="readiness-ring" id="readinessRing" aria-label="Readiness score 82 out of 100">
+              <div class="ring-inner"><strong id="readinessScore">82</strong><small>READY</small></div>
+            </div>
+          </section>
+
+          <section class="dashboard-grid" id="trends">
+            <article class="card workout-card" id="training">
+              <div class="card-head">
+                <div><div class="eyebrow">TODAY’S SESSION</div><h2 id="workoutTitle">Steady aerobic</h2></div>
+                <span class="session-tag" id="workoutTag">BUILD</span>
+              </div>
+              <div class="workout-summary"><div class="workout-time"><span class="big-number" id="workoutMinutes">42</span><span class="unit">min</span></div><div class="workout-meta"><span id="workoutType">Easy run</span><span class="meta-divider"></span><span id="workoutEffort">Comfortable effort</span></div></div>
+              <div class="workout-rule"></div>
+              <div class="workout-steps" id="workoutSteps">
+                <div class="step-row"><span class="step-index">01</span><div><strong>Settle in</strong><small>10 min · relaxed, conversational</small></div><span class="step-mark"></span></div>
+                <div class="step-row"><span class="step-index">02</span><div><strong>Find your rhythm</strong><small>25 min · smooth and steady</small></div><span class="step-mark"></span></div>
+                <div class="step-row"><span class="step-index">03</span><div><strong>Ease out</strong><small>7 min · gentle cooldown</small></div><span class="step-mark"></span></div>
+              </div>
+              <div class="workout-foot"><span class="foot-icon">↗</span><span id="workoutWhy">A steady session supports your base without adding a big recovery cost.</span></div>
+              <button class="text-link" id="checkinLink" type="button">Update today’s check-in <span>→</span></button>
+            </article>
+
+            <article class="card signals-card">
+              <div class="card-head"><div><div class="eyebrow">YOUR SIGNALS</div><h2>How you’re arriving</h2></div><button class="card-menu" type="button" aria-label="Signal details">···</button></div>
+              <div class="signals-list" id="signalsList">
+                <div class="signal-row"><div class="signal-icon sleep-icon">☾</div><div class="signal-name"><strong>Sleep</strong><small>Last night</small></div><div class="signal-reading"><strong id="sleepValue">7h 46m</strong><small id="sleepHint">Garmin sleep summary</small></div><div class="signal-quality good" id="sleepQuality">GOOD</div></div>
+                <div class="signal-row"><div class="signal-icon energy-icon">⌁</div><div class="signal-name"><strong>HRV</strong><small>Overnight</small></div><div class="signal-reading"><strong id="hrvValue">58 ms</strong><small id="hrvHint">4 ms above baseline</small></div><div class="signal-quality good" id="hrvQuality">GOOD</div></div>
+                <div class="signal-row"><div class="signal-icon sore-icon">⌁</div><div class="signal-name"><strong>Body Battery</strong><small>Current</small></div><div class="signal-reading"><strong id="batteryValue">76 / 100</strong><small id="batteryHint">Plenty in reserve</small></div><div class="signal-quality good" id="batteryQuality">GOOD</div></div>
+                <div class="signal-row"><div class="signal-icon stress-icon">∿</div><div class="signal-name"><strong>Stress</strong><small>Garmin daily</small></div><div class="signal-reading"><strong id="garminStressValue">32 / 100</strong><small id="garminStressHint">Average stress level</small></div><div class="signal-quality good" id="garminStressQuality">LOW</div></div>
+              </div>
+              <button class="checkin-button" id="openCheckin" type="button"><span class="plus-mark">+</span> Edit daily check-in</button>
+              <p class="data-note" id="dataNote">Readiness combines Garmin signals, recent training, and your personal check-in. Values shown are sample data.</p>
+            </article>
+
+            <article class="card load-card">
+              <div class="card-head"><div><div class="eyebrow">TRAINING RHYTHM</div><h2 id="loadTitle">A balanced week</h2></div><span class="trend-chip"><span>↗</span> <span id="loadChange">+8%</span></span></div>
+              <div class="load-highlight"><div><strong id="weekHours">4h 18m</strong><small>training time · last 7 days</small></div><div class="activity-count"><strong id="activityCount">5</strong><small>sessions</small></div></div>
+              <div class="bar-chart" id="weekChart" role="img" aria-label="Training time over the last seven days"></div>
+              <div class="chart-legend"><span><i></i>Training time</span><span id="weekRange">LAST 7 DAYS</span></div>
+            </article>
+
+            <article class="card recent-card">
+              <div class="card-head"><div><div class="eyebrow">RECENT TRAINING</div><h2>What you’ve been up to</h2></div><a href="#training" class="view-all" id="viewTraining">View training <span>→</span></a></div>
+              <div class="activity-list" id="activityList">
+                <div class="activity-row"><div class="activity-type run-type">↗</div><div class="activity-name"><strong>Easy run</strong><small>Yesterday · 38 min</small></div><div class="activity-distance">5.8 <small>km</small></div><span class="activity-arrow">↗</span></div>
+                <div class="activity-row"><div class="activity-type ride-type">↗</div><div class="activity-name"><strong>Outdoor ride</strong><small>Saturday · 1h 12m</small></div><div class="activity-distance">28.4 <small>km</small></div><span class="activity-arrow">↗</span></div>
+                <div class="activity-row"><div class="activity-type run-type">↗</div><div class="activity-name"><strong>Progression run</strong><small>Friday · 46 min</small></div><div class="activity-distance">7.1 <small>km</small></div><span class="activity-arrow">↗</span></div>
+              </div>
+              <div class="garmin-attribution"><span class="garmin-dot"></span><span>Activity summaries from Garmin Connect</span></div>
+            </article>
+          </section>
+
+          <section class="bottom-note"><span class="bottom-spark">✳</span><p><strong>Training is a conversation.</strong> Use this suggestion as a starting point, and adjust for how you feel in the moment.</p><a href="#" id="whyLink">How this works <span>↗</span></a></section>
+          <footer class="footer"><span>VELO COACH · PERSONAL TRAINING COACH</span><span>Built around your day.</span></footer>
+        </div>
+      </main>
+    </div>
+
+    <div class="modal-backdrop" id="modalBackdrop" hidden>
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <button class="modal-close" id="modalClose" type="button" aria-label="Close">×</button>
+        <div class="modal-kicker" id="modalKicker">YOUR DAILY CHECK-IN</div>
+        <h2 id="modalTitle">How are you feeling today?</h2>
+        <p class="modal-copy" id="modalCopy">Garmin provides sleep and recovery metrics. Add a few personal signals to tune today’s suggestion.</p>
+        <form id="checkinForm" class="checkin-form">
+          <label class="checkin-field"><span><strong>Energy</strong><small>How much is in the tank?</small></span><output id="energyOutput">4 / 5</output><input name="energy" id="energyInput" type="range" min="1" max="5" step="1" value="4" /></label>
+          <label class="checkin-field"><span><strong>Soreness</strong><small>Overall muscle heaviness</small></span><output id="sorenessOutput">2 / 5</output><input name="soreness" id="sorenessInput" type="range" min="1" max="5" step="1" value="2" /></label>
+          <label class="checkin-field"><span><strong>Stress</strong><small>Life load today</small></span><output id="stressOutput">2 / 5</output><input name="stress" id="stressInput" type="range" min="1" max="5" step="1" value="2" /></label>
+          <button class="primary-button" type="submit">Save today’s check-in <span>→</span></button>
+        </form>
+        <div class="modal-status" id="modalStatus" aria-live="polite"></div>
+      </section>
+    </div>
+
+    <div class="modal-backdrop" id="connectBackdrop" hidden>
+      <section class="modal connect-modal" role="dialog" aria-modal="true" aria-labelledby="connectTitle">
+        <button class="modal-close" id="connectClose" type="button" aria-label="Close">×</button>
+        <div class="garmin-wordmark">GARMIN CONNECT</div>
+        <h2 id="connectTitle">Bring your Garmin data into Velo Coach.</h2>
+        <p class="modal-copy">Create a Garmin Connect Personal API key and add it to Vercel as <code>GARMIN_PERSONAL_API_KEY</code>. Velo Coach keeps it on the server and reads your own activity, sleep, HRV, and Body Battery summaries.</p>
+        <div class="connect-permissions"><span>✓</span><div><strong>Personal, read-only API access</strong><small>Your API key is displayed once by Garmin. Store it as a Vercel server environment variable; don’t paste it into this page.</small></div></div>
+        <a class="garmin-doc-link" href="https://developer.garmin.com/gc-developer-program/personal/personal-faq/" target="_blank" rel="noreferrer">Garmin Personal API setup guide ↗</a>
+        <button class="garmin-sync-cta" id="syncGarmin" type="button">Sync Garmin data <span>↗</span></button>
+        <div class="connect-foot">Personal API keys can be revoked in Garmin Connect. The personal API is for your own non-commercial use.</div>
+        <div class="modal-status" id="garminStatus" aria-live="polite"></div>
+      </section>
+    </div>
+
+    <div class="modal-backdrop" id="loginBackdrop" hidden>
+      <section class="modal login-modal" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+        <button class="modal-close" id="loginClose" type="button" aria-label="Close">×</button>
+        <div class="modal-kicker">PRIVATE COACH</div>
+        <h2 id="loginTitle">Unlock your training space.</h2>
+        <p class="modal-copy">Enter the private app password you set in Vercel.</p>
+        <form id="loginForm" class="login-form"><label for="appPassword">App password</label><input id="appPassword" type="password" autocomplete="current-password" required /><button class="primary-button" type="submit">Continue <span>→</span></button></form>
+        <div class="modal-status" id="loginStatus" aria-live="polite"></div>
+      </section>
+    </div>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>
