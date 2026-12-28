@@ -19,7 +19,7 @@ let liveGarmin = false;
 let syncError = "";
 
 const $ = (id) => document.getElementById(id);
-const localDateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+function localDateKey(date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`; }
 function daysAgo(count) { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - count); return localDateKey(d); }
 function selectedDate() { const date = new Date(); date.setHours(12, 0, 0, 0); date.setDate(date.getDate() + selectedOffset); return date; }
 function fmtDate(date, options = { month: "long", day: "numeric" }) { return new Intl.DateTimeFormat(undefined, options).format(date); }
