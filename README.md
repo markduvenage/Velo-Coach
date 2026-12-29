@@ -8,6 +8,7 @@ The dashboard starts with clearly labeled sample data. Once Garmin is configured
 
 - Responsive daily dashboard, recent activities, and seven-day training chart.
 - Separate sleep-duration and training-time trend graphs with week, current month, and six-month views.
+- Dedicated paginated training history page with older activity batches loaded as you scroll.
 - Garmin Personal API token exchange and server-side requests.
 - Garmin sleep, HRV, Body Battery, resting heart rate, and stress signals where the device/account returns them.
 - Daily energy, soreness, and stress check-in.

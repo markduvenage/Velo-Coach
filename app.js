@@ -546,7 +546,6 @@ $("mobileMenu").addEventListener("click", () => $("sidebar").classList.toggle("o
 $("sidebar").querySelectorAll(".nav-item").forEach((link) => link.addEventListener("click", () => { $("sidebar").classList.remove("open"); $("sidebar").querySelectorAll(".nav-item").forEach((item) => item.classList.remove("active")); link.classList.add("active"); }));
 $("helpButton").addEventListener("click", () => { showModal("connectBackdrop"); setStatus("garminStatus", "The readiness estimate combines Garmin sleep, HRV, Body Battery, recent training, and your check-in. It’s a personal guide, not a medical measure."); });
 $("whyLink").addEventListener("click", (event) => { event.preventDefault(); showModal("connectBackdrop"); setStatus("garminStatus", "The readiness estimate combines Garmin sleep, HRV, Body Battery, recent training, and your check-in. It’s a personal guide, not a medical measure."); });
-$("viewTraining").addEventListener("click", (event) => { event.preventDefault(); document.querySelector("#training").scrollIntoView({ behavior: "smooth" }); });
 
 initialize();
 

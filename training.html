@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#123c3b" />
+    <meta name="description" content="Browse your Garmin training history in Velo Coach." />
+    <title>Training history — Velo Coach</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="brand" href="/" aria-label="Velo Coach home">
+          <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+          <span>Velo Coach</span>
+        </a>
+        <nav class="main-nav" aria-label="Main navigation">
+          <a class="nav-item" href="/" data-nav="today"><span class="nav-icon">◒</span><span>Today</span></a>
+          <a class="nav-item active" href="/training.html" aria-current="page" data-nav="training"><span class="nav-icon">▥</span><span>Training</span></a>
+          <a class="nav-item" href="/#trends" data-nav="trends"><span class="nav-icon">⌁</span><span>Trends</span></a>
+        </nav>
+        <div class="side-spacer"></div>
+      </aside>
+
+      <main class="main-content">
+        <header class="topbar training-topbar">
+          <div class="source-pill"><span class="source-dot live"></span><span>Personal training log</span></div>
+          <a class="connect-button" href="/">Today’s coach <span aria-hidden="true">→</span></a>
+        </header>
+
+        <div class="page-wrap training-page-wrap">
+          <section class="overview-hero training-hero">
+            <div class="history-hero-copy">
+              <div class="eyebrow date-eyebrow">YOUR GARMIN CONNECT ARCHIVE</div>
+              <h1>Training history</h1>
+              <p class="welcome-subtitle">Every recorded session, in one place. Keep scrolling to load older activities.</p>
+            </div>
+            <div class="history-stats" aria-live="polite">
+              <div class="overview-metric"><span>ACTIVITIES LOADED</span><strong id="historyActivityCount">—</strong><small id="historyActivityNote">Waiting for Garmin</small></div>
+              <div class="overview-metric"><span>TRAINING TIME</span><strong id="historyTrainingTime">—</strong><small>In the loaded log</small></div>
+            </div>
+          </section>
+
+          <section class="card training-log-card" aria-labelledby="historyHeading">
+            <div class="card-head history-list-head">
+              <div><div class="eyebrow">ACTIVITY LOG</div><h2 id="historyHeading">All training</h2></div>
+              <span class="history-order">Newest first</span>
+            </div>
+            <div class="history-message" id="historyMessage" role="status">Loading your Garmin training history…</div>
+            <div class="history-groups" id="historyGroups"></div>
+            <div class="history-load-wrap">
+              <button class="primary-button history-load-button" id="loadOlder" type="button" hidden>Load older activities <span>↓</span></button>
+              <div class="history-loading" id="historyLoading" hidden>Loading older activities…</div>
+              <div class="history-sentinel" id="historySentinel" aria-hidden="true"></div>
+            </div>
+          </section>
+
+          <footer class="footer"><span>VELO COACH · PERSONAL TRAINING LOG</span><span>Synced from your Garmin Connect account.</span></footer>
+        </div>
+      </main>
+    </div>
+    <script src="/training.js" defer></script>
+  </body>
+</html>
+
