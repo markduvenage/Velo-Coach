@@ -16,14 +16,14 @@ module.exports = async function trends(req, res) {
     return sendJSON(res, 405, { error: "Method not allowed." });
   }
   try {
-    requireSession(req);
+    const session = requireSession(req);
     const start = parseDate(req.query?.start);
     const end = parseDate(req.query?.end);
     if (!start || !end || start > end) return sendJSON(res, 400, { error: "Choose a valid trend date range." });
     const days = Math.round((end - start) / 86400000) + 1;
     if (days > 185) return sendJSON(res, 400, { error: "Trend ranges can include up to six months." });
 
-    const token = await garmin.getAccessToken();
+    const token = await garmin.getAccessToken(session.uid);
     const sleepWindows = [];
     for (let cursor = new Date(start); cursor <= end;) {
       const chunkEnd = new Date(Math.min(end.getTime(), nextDay(cursor, 30).getTime()));
