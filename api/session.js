@@ -1,21 +1,29 @@
-const { configured, createSessionCookie, clearSessionCookie, constantTimeEqual, readBody, sendJSON, sendError, validSession } = require("../lib/auth");
+const store = require("../lib/store");
+const { configured, googleConfigured, getSession, clearSessionCookie, sendJSON, sendError } = require("../lib/auth");
+
+const userKey = (uid) => `velocoach:user:${uid}:profile`;
+const garminKey = (uid) => `velocoach:user:${uid}:garmin-key`;
 
 module.exports = async function session(req, res) {
-  if (req.method === "GET") {
-    res.setHeader("Cache-Control", "no-store, max-age=0");
-    return sendJSON(res, 200, { authenticated: validSession(req), configured: configured() });
-  }
   if (req.method === "DELETE") {
     res.setHeader("Set-Cookie", clearSessionCookie(req));
     return sendJSON(res, 200, { authenticated: false });
   }
-  if (req.method !== "POST") {
-    res.setHeader("Allow", "GET, POST, DELETE");
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET, DELETE");
     return sendJSON(res, 405, { error: "Method not allowed." });
   }
-  if (!configured()) return sendJSON(res, 503, { error: "Private access isn’t configured yet. Add APP_PASSWORD and a 32-character SESSION_SECRET in Vercel." });
-  const password = readBody(req).password;
-  if (typeof password !== "string" || !constantTimeEqual(password, process.env.APP_PASSWORD)) return sendJSON(res, 401, { error: "That password didn’t match." });
-  res.setHeader("Set-Cookie", createSessionCookie(req));
-  return sendJSON(res, 200, { authenticated: true });
+  try {
+    if (!configured()) return sendJSON(res, 200, { authenticated: false, configured: false, googleConfigured: googleConfigured(), storageConfigured: store.isConfigured() });
+    const session = getSession(req);
+    if (!session) return sendJSON(res, 200, { authenticated: false, configured: true, googleConfigured: googleConfigured(), storageConfigured: store.isConfigured() });
+    const [user, encryptedKey] = await Promise.all([store.getJSON(userKey(session.uid)), store.getJSON(garminKey(session.uid))]);
+    if (!user) return sendJSON(res, 200, { authenticated: false, configured: true, googleConfigured: googleConfigured(), storageConfigured: store.isConfigured() });
+    return sendJSON(res, 200, {
+      authenticated: true,
+      user: { id: user.id, email: user.email, name: user.name, picture: user.picture },
+      garminConnected: Boolean(encryptedKey?.data)
+    });
+  } catch (error) { return sendError(res, error); }
 };
+
