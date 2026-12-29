@@ -9,21 +9,22 @@ function validCheckin(value) {
 
 module.exports = async function checkin(req, res) {
   try {
-    requireSession(req);
+    const session = requireSession(req);
     if (req.method === "GET") {
       const date = req.query?.date;
       if (!validDate(date)) return sendJSON(res, 400, { error: "Choose a valid check-in date." });
-      const checkin = await store.getJSON(`velocoach:checkin:${date}`);
+      const checkin = await store.getJSON(`velocoach:user:${session.uid}:checkin:${date}`);
       return sendJSON(res, 200, { checkin });
     }
     if (req.method === "POST") {
       const body = readBody(req);
       if (!validDate(body.date) || !validCheckin(body.checkin)) return sendJSON(res, 400, { error: "Check-in details are incomplete or out of range." });
       const checkin = { energy: Number(body.checkin.energy), soreness: Number(body.checkin.soreness), stress: Number(body.checkin.stress), updatedAt: new Date().toISOString() };
-      await store.setJSON(`velocoach:checkin:${body.date}`, checkin);
+      await store.setJSON(`velocoach:user:${session.uid}:checkin:${body.date}`, checkin);
       return sendJSON(res, 200, { checkin });
     }
     res.setHeader("Allow", "GET, POST");
     return sendJSON(res, 405, { error: "Method not allowed." });
   } catch (error) { return sendError(res, error); }
 };
+
