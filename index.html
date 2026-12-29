@@ -25,8 +25,8 @@
         </nav>
         <div class="side-spacer"></div>
         <button class="profile-button" id="profileButton" type="button" aria-label="Open account and connection settings">
-          <span class="avatar">A</span>
-          <span class="profile-copy"><strong>Markus Duvenage</strong><small>Personal coach</small></span>
+          <span class="avatar" id="profileAvatar">G</span>
+          <span class="profile-copy"><strong id="profileName">Sign in</strong><small id="profileEmail">Google account</small></span>
           <span class="profile-more">···</span>
         </button>
       </aside>
@@ -38,7 +38,7 @@
           <div class="top-actions">
             <div class="source-pill" id="sourcePill"><span class="source-dot"></span><span>Sample data</span></div>
             <button class="icon-button" id="helpButton" type="button" aria-label="Help">?</button>
-            <button class="connect-button" id="connectButton" type="button"><span class="connect-glyph">↗</span><span>Sync Garmin</span></button>
+            <button class="connect-button" id="connectButton" type="button"><span class="connect-glyph">↗</span><span id="connectLabel">Connect Garmin</span></button>
           </div>
         </header>
 
@@ -48,7 +48,7 @@
               <div>
                 <div class="eyebrow date-eyebrow" id="todayDate">MONDAY, DECEMBER 28</div>
                 <h1>Today at a glance</h1>
-                <p class="welcome-subtitle">Good morning, Markus. Your training and recovery in one clear view.</p>
+                <p class="welcome-subtitle" id="welcomeSubtitle">Your training and recovery in one clear view.</p>
               </div>
               <div class="date-controls">
                 <button class="date-arrow" type="button" id="datePrev" aria-label="Previous day">‹</button>
@@ -172,11 +172,18 @@
       <section class="modal connect-modal" role="dialog" aria-modal="true" aria-labelledby="connectTitle">
         <button class="modal-close" id="connectClose" type="button" aria-label="Close">×</button>
         <div class="garmin-wordmark">GARMIN CONNECT</div>
-        <h2 id="connectTitle">Bring your Garmin data into Velo Coach.</h2>
-        <p class="modal-copy">Create a Garmin Connect Personal API key and add it to Vercel as <code>GARMIN_PERSONAL_API_KEY</code>. Velo Coach keeps it on the server and reads your own activity, sleep, HRV, and Body Battery summaries.</p>
-        <div class="connect-permissions"><span>✓</span><div><strong>Personal, read-only API access</strong><small>Your API key is displayed once by Garmin. Store it as a Vercel server environment variable; don’t paste it into this page.</small></div></div>
+        <h2 id="connectTitle">Connect your Garmin account.</h2>
+        <p class="modal-copy">Paste your own Garmin Personal API key. Velo Coach encrypts it before storing it for your Google account and uses it only to read your Garmin summaries.</p>
+        <div class="connect-permissions"><span>✓</span><div><strong>Your Garmin connection stays with your account</strong><small>Your key is never returned to the browser after it is saved. You can replace or remove it here.</small></div></div>
         <a class="garmin-doc-link" href="https://developer.garmin.com/gc-developer-program/personal/personal-faq/" target="_blank" rel="noreferrer">Garmin Personal API setup guide ↗</a>
-        <button class="garmin-sync-cta" id="syncGarmin" type="button">Sync Garmin data <span>↗</span></button>
+        <form id="garminKeyForm" class="garmin-key-form">
+          <label for="garminApiKey">Garmin Personal API key</label>
+          <input id="garminApiKey" type="password" autocomplete="new-password" spellcheck="false" required />
+          <button class="primary-button" id="saveGarminKey" type="submit">Save encrypted key <span>→</span></button>
+        </form>
+        <button class="garmin-sync-cta" id="syncGarmin" type="button" hidden>Sync Garmin data <span>↗</span></button>
+        <button class="text-link garmin-manage-link" id="replaceGarminKey" type="button" hidden>Replace Garmin key</button>
+        <button class="text-link garmin-remove-link" id="disconnectGarmin" type="button" hidden>Remove Garmin connection</button>
         <div class="connect-foot">Personal API keys can be revoked in Garmin Connect. The personal API is for your own non-commercial use.</div>
         <div class="modal-status" id="garminStatus" aria-live="polite"></div>
       </section>
@@ -186,9 +193,9 @@
       <section class="modal login-modal" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
         <button class="modal-close" id="loginClose" type="button" aria-label="Close">×</button>
         <div class="modal-kicker">PRIVATE COACH</div>
-        <h2 id="loginTitle">Unlock your training space.</h2>
-        <p class="modal-copy">Enter the private app password you set in Vercel.</p>
-        <form id="loginForm" class="login-form"><label for="appPassword">App password</label><input id="appPassword" type="password" autocomplete="current-password" required /><button class="primary-button" type="submit">Continue <span>→</span></button></form>
+        <h2 id="loginTitle">Sign in to Velo Coach.</h2>
+        <p class="modal-copy">Use your invited Google account. Your Garmin connection and training data are private to your account.</p>
+        <a class="primary-button google-signin" id="googleSignIn" href="/api/auth/google">Continue with Google <span>→</span></a>
         <div class="modal-status" id="loginStatus" aria-live="polite"></div>
       </section>
     </div>
