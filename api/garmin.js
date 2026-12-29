@@ -1,4 +1,6 @@
 const { requireSession, sendJSON, sendError } = require("../lib/auth");
+const store = require("../lib/store");
+const { decryptSecret } = require("../lib/secrets");
 
 const GARMIN_BASE = "https://personal.connectapi.garmin.com";
 const TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token";
@@ -14,11 +16,20 @@ function url(path, params) {
   if (params) for (const [key, value] of Object.entries(params)) target.searchParams.set(key, String(value));
   return target;
 }
-async function getAccessToken() {
-  const key = process.env.GARMIN_PERSONAL_API_KEY;
+async function getAccessToken(userId, keyOverride) {
+  if (typeof userId !== "string" || !/^[a-f0-9]{64}$/.test(userId)) {
+    const error = new Error("Sign in to connect your Garmin account.");
+    error.statusCode = 401;
+    throw error;
+  }
+  let key = keyOverride;
+  if (key === undefined) {
+    const encrypted = await store.getJSON(`velocoach:user:${userId}:garmin-key`);
+    key = decryptSecret(encrypted);
+  }
   if (!key) {
-    const error = new Error("Garmin isn’t configured yet. Add GARMIN_PERSONAL_API_KEY to the Vercel project’s server-side environment variables.");
-    error.statusCode = 503;
+    const error = new Error("Connect your Garmin account by adding your Personal API key first.");
+    error.statusCode = 409;
     throw error;
   }
   const response = await fetch(`${GARMIN_BASE}${TOKEN_PATH}`, {
@@ -140,14 +151,14 @@ module.exports = async function garmin(req, res) {
     return sendJSON(res, 405, { error: "Method not allowed." });
   }
   try {
-    requireSession(req);
+    const session = requireSession(req);
     const date = parseDate(req.query?.date) || new Date();
     const days = Math.max(7, Math.min(28, Number(req.query?.days) || 28));
     const startDate = new Date(date);
     startDate.setUTCDate(startDate.getUTCDate() - (days - 1));
     const start = dateString(startDate);
     const end = dateString(date);
-    const token = await getAccessToken();
+    const token = await getAccessToken(session.uid);
     const requests = [
       getGarminJSON(token, url("/usersummary-service/v2/dailysummaries", { startDate: start, endDate: end })),
       getGarminJSON(token, url("/sleep-service/sleep/dailySleepSummariesByDate", { startDate: start, endDate: end })),
