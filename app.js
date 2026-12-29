@@ -16,6 +16,9 @@ let currentCheckin = { ...demo.checkin };
 let hasUserCheckin = false;
 let selectedOffset = 0;
 let authenticated = false;
+let currentUser = null;
+let currentUserId = "";
+let garminConnected = false;
 let liveGarmin = false;
 let syncError = "";
 let currentAiPlan = null;
@@ -38,6 +41,26 @@ async function api(path, options = {}) {
   try { payload = await response.json(); } catch { /* The UI will show a plain fallback below. */ }
   if (!response.ok) throw new Error(payload.error || `Request failed (${response.status}).`);
   return payload;
+}
+
+function checkinStorageKey(date) { return `velo-coach-checkin:${currentUserId || "guest"}:${date}`; }
+function goalStorageKey() { return `velo-coach-training-goal:${currentUserId || "guest"}`; }
+function updateConnectionUI() {
+  $("connectLabel").textContent = garminConnected ? "Sync Garmin" : "Connect Garmin";
+  $("garminKeyForm").hidden = garminConnected;
+  $("syncGarmin").hidden = !garminConnected;
+  $("replaceGarminKey").hidden = !garminConnected;
+  $("disconnectGarmin").hidden = !garminConnected;
+}
+function updateAccountUI() {
+  const name = currentUser?.name || "Sign in";
+  $("profileName").textContent = name;
+  $("profileEmail").textContent = currentUser?.email || "Google account";
+  $("profileAvatar").textContent = currentUser?.name ? currentUser.name.trim().charAt(0).toUpperCase() : "G";
+  $("profileButton").setAttribute("aria-label", authenticated ? `Sign out ${name}` : "Sign in with Google");
+  $("welcomeSubtitle").textContent = currentUser?.name ? `Welcome, ${currentUser.name.split(/\s+/)[0]}. Your training and recovery in one clear view.` : "Your training and recovery in one clear view.";
+  $("trainingGoal").value = localStorage.getItem(goalStorageKey()) || "Build sustainable aerobic fitness";
+  updateConnectionUI();
 }
 
 function applyCheckin(checkin) {
@@ -334,14 +357,14 @@ function relativeDate(key) {
 
 async function loadCheckinForDate() {
   const key = localDateKey(selectedDate());
-  const local = localStorage.getItem(`velo-coach-checkin:${key}`);
+  const local = localStorage.getItem(checkinStorageKey(key));
   if (local) {
     try { applyCheckin(JSON.parse(local)); hasUserCheckin = true; } catch { hasUserCheckin = false; applyCheckin(liveGarmin ? { energy: 3, soreness: 3, stress: 3 } : demo.checkin); }
   } else { hasUserCheckin = false; applyCheckin(liveGarmin ? { energy: 3, soreness: 3, stress: 3 } : demo.checkin); }
   if (authenticated) {
     try {
       const data = await api(`/api/checkin?date=${encodeURIComponent(key)}`);
-      if (data.checkin) { hasUserCheckin = true; applyCheckin(data.checkin); localStorage.setItem(`velo-coach-checkin:${key}`, JSON.stringify(data.checkin)); }
+      if (data.checkin) { hasUserCheckin = true; applyCheckin(data.checkin); localStorage.setItem(checkinStorageKey(key), JSON.stringify(data.checkin)); }
     } catch { /* Check-ins can still be kept in this browser. */ }
   }
 }
@@ -360,14 +383,30 @@ async function loadGarminData() {
   if (currentAiPlan) clearAiPlan("Garmin data was refreshed. Generate a fresh plan to use the updated training and recovery signals.");
   syncError = data.partial ? "Garmin connected. Some metrics weren’t available for this date." : "";
   updateSourcePill("Garmin synced", true);
-  $("connectButton").innerHTML = '<span class="connect-glyph">↻</span><span>Sync Garmin</span>';
+  updateConnectionUI();
   renderActivities();
   return data;
 }
 
 async function checkSession() {
-  try { const data = await api("/api/session"); authenticated = Boolean(data.authenticated); return authenticated; }
-  catch { authenticated = false; return false; }
+  try {
+    const data = await api("/api/session");
+    authenticated = Boolean(data.authenticated);
+    currentUser = data.user || null;
+    currentUserId = currentUser?.id || "";
+    garminConnected = Boolean(data.garminConnected);
+    updateAccountUI();
+    if (new URLSearchParams(location.search).has("google_error")) {
+      setStatus("loginStatus", "Google sign-in was cancelled. Try again when you’re ready.", true);
+      showModal("loginBackdrop");
+      history.replaceState(null, "", location.pathname);
+    }
+    return authenticated;
+  } catch {
+    authenticated = false; currentUser = null; currentUserId = ""; garminConnected = false;
+    updateAccountUI();
+    return false;
+  }
 }
 
 function updateDate() {
@@ -385,8 +424,14 @@ async function initialize() {
   renderActivities();
   if (await checkSession()) {
     await loadCheckinForDate();
-    try { await loadGarminData(); await loadTrends(); }
-    catch (error) { syncError = error.message; }
+    if (garminConnected) {
+      try { await loadGarminData(); await loadTrends(); }
+      catch (error) { syncError = error.message; }
+    } else {
+      updateSourcePill("Connect Garmin");
+      setStatus("garminStatus", "Add your Garmin Personal API key to finish setting up your account.");
+      showModal("connectBackdrop");
+    }
   }
 }
 
@@ -402,10 +447,10 @@ $("dateNext").addEventListener("click", () => { selectedOffset = Math.min(0, sel
 [...document.querySelectorAll("[data-trend-period]")].forEach((button) => button.addEventListener("click", () => { void loadTrends(button.dataset.trendPeriod); }));
 [$("energyInput"), $("sorenessInput"), $("stressInput")].forEach((input) => input.addEventListener("input", updateSliderOutputs));
 
-const savedGoal = localStorage.getItem("velo-coach-training-goal");
+const savedGoal = localStorage.getItem(goalStorageKey());
 $("trainingGoal").value = savedGoal || "Build sustainable aerobic fitness";
 $("trainingGoal").addEventListener("input", () => {
-  localStorage.setItem("velo-coach-training-goal", $("trainingGoal").value.trim().slice(0, 240));
+  localStorage.setItem(goalStorageKey(), $("trainingGoal").value.trim().slice(0, 240));
   if (currentAiPlan) clearAiPlan("Your goal changed. Generate a fresh plan to match it.");
 });
 
@@ -462,7 +507,7 @@ $("checkinForm").addEventListener("submit", async (event) => {
   hasUserCheckin = true;
   if (currentAiPlan) clearAiPlan("Your check-in changed. Generate a fresh plan to include it.");
   const key = localDateKey(selectedDate());
-  localStorage.setItem(`velo-coach-checkin:${key}`, JSON.stringify(checkin));
+  localStorage.setItem(checkinStorageKey(key), JSON.stringify(checkin));
   applyCheckin(checkin);
   if (authenticated) {
     try { await api("/api/checkin", { method: "POST", body: JSON.stringify({ date: key, checkin }) }); setStatus("modalStatus", "Saved to your private training space."); }
@@ -474,24 +519,62 @@ $("checkinForm").addEventListener("submit", async (event) => {
 $("connectButton").addEventListener("click", async () => {
   if (!authenticated) { setStatus("loginStatus", ""); showModal("loginBackdrop"); return; }
   showModal("connectBackdrop");
-  await syncGarminNow();
+  if (garminConnected) await syncGarminNow();
+  else setStatus("garminStatus", "Paste the Garmin Personal API key for your own account to finish connecting.");
 });
 
 $("syncGarmin").addEventListener("click", async () => {
   await syncGarminNow();
 });
 
+$("garminKeyForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = $("garminApiKey");
+  const button = $("saveGarminKey");
+  button.disabled = true;
+  setStatus("garminStatus", "Checking and encrypting your Garmin key…");
+  try {
+    await api("/api/garmin-key", { method: "POST", body: JSON.stringify({ apiKey: input.value }) });
+    input.value = "";
+    garminConnected = true;
+    updateConnectionUI();
+    updateSourcePill("Garmin connected", true);
+    setStatus("garminStatus", "Your Garmin key is saved encrypted for your Google account. Syncing your data…");
+    await syncGarminNow();
+  } catch (error) { setStatus("garminStatus", error.message, true); }
+  finally { button.disabled = false; }
+});
+
+$("replaceGarminKey").addEventListener("click", () => {
+  $("garminKeyForm").hidden = false;
+  $("syncGarmin").hidden = true;
+  $("replaceGarminKey").hidden = true;
+  setStatus("garminStatus", "Enter a replacement key. The saved key remains in place unless the new key is accepted.");
+  $("garminApiKey").focus();
+});
+
+$("disconnectGarmin").addEventListener("click", async () => {
+  const button = $("disconnectGarmin");
+  button.disabled = true;
+  try {
+    await api("/api/garmin-key", { method: "DELETE" });
+    garminConnected = false; liveGarmin = false; activities = []; currentMetrics = { sleepHours: null, sleepScore: null, hrv: null, hrvBaseline: null, bodyBattery: null, restingHeartRate: null, stressLevel: null }; trendCache = {};
+    updateConnectionUI(); updateSourcePill("Connect Garmin"); renderActivities(); await loadTrends();
+    setStatus("garminStatus", "Your encrypted Garmin key was removed from Velo Coach.");
+  } catch (error) { setStatus("garminStatus", error.message, true); }
+  finally { button.disabled = false; }
+});
+
 async function syncGarminNow() {
   const button = $("syncGarmin");
   const connectButton = $("connectButton");
   const buttonMarkup = button.innerHTML;
-  const connectMarkup = connectButton.innerHTML;
   button.disabled = true;
   connectButton.disabled = true;
   button.setAttribute("aria-busy", "true");
   connectButton.setAttribute("aria-busy", "true");
   button.textContent = "Syncing Garmin data…";
-  connectButton.innerHTML = '<span class="connect-glyph">↻</span><span>Syncing…</span>';
+  $("connectLabel").textContent = "Syncing…";
   setStatus("garminStatus", "Reading your Garmin summaries…");
   try {
     const data = await loadGarminData();
@@ -512,31 +595,18 @@ async function syncGarminNow() {
     button.removeAttribute("aria-busy");
     connectButton.removeAttribute("aria-busy");
     button.innerHTML = buttonMarkup;
-    connectButton.innerHTML = liveGarmin
-      ? '<span class="connect-glyph">↻</span><span>Sync Garmin</span>'
-      : connectMarkup;
+    updateConnectionUI();
   }
 }
-
-$("loginForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const button = event.currentTarget.querySelector("button"); button.disabled = true;
-  try {
-    await api("/api/session", { method: "POST", body: JSON.stringify({ password: $("appPassword").value }) });
-    authenticated = true; $("appPassword").value = ""; hideModal("loginBackdrop"); showModal("connectBackdrop");
-    await loadCheckinForDate();
-    await syncGarminNow();
-  } catch (error) { setStatus("loginStatus", error.message, true); }
-  finally { button.disabled = false; }
-});
 
 $("profileButton").addEventListener("click", async () => {
   if (authenticated) {
     try { await api("/api/session", { method: "DELETE" }); } catch { /* The signed cookie will expire with the browser. */ }
     authenticated = false; liveGarmin = false; hasUserCheckin = false; trendCache = {}; currentMetrics = { ...demo.metrics }; activities = demo.activities;
+    currentUser = null; currentUserId = ""; garminConnected = false; currentAiPlan = null;
     applyCheckin(demo.checkin); updateSourcePill("Sample data"); renderActivities();
+    updateAccountUI();
     void loadTrends();
-    $("connectButton").innerHTML = '<span class="connect-glyph">↗</span><span>Sync Garmin</span>';
     return;
   }
   showModal("loginBackdrop");
