@@ -18,17 +18,12 @@
           <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
           <span>Velo Coach</span>
         </a>
-        <div class="side-label">YOUR SPACE</div>
         <nav class="main-nav" aria-label="Main navigation">
           <a class="nav-item active" href="#today" data-nav="today"><span class="nav-icon">◒</span><span>Today</span></a>
           <a class="nav-item" href="#training" data-nav="training"><span class="nav-icon">▥</span><span>Training</span></a>
           <a class="nav-item" href="#trends" data-nav="trends"><span class="nav-icon">⌁</span><span>Trends</span></a>
         </nav>
         <div class="side-spacer"></div>
-        <div class="sidebar-note">
-          <span class="note-spark">✳</span>
-          <p>Consistency is a skill.<br />We’ll help you practice it.</p>
-        </div>
         <button class="profile-button" id="profileButton" type="button" aria-label="Open account and connection settings">
           <span class="avatar">A</span>
           <span class="profile-copy"><strong>Markus Duvenage</strong><small>Personal coach</small></span>
@@ -48,27 +43,29 @@
         </header>
 
         <div class="page-wrap">
-          <section class="welcome-row">
-            <div>
-              <div class="eyebrow date-eyebrow" id="todayDate">MONDAY, DECEMBER 28</div>
-          <h1>Good morning, Markus<span class="wave">✳</span></h1>
-              <p class="welcome-subtitle">A clear view of where you are, and what makes sense next.</p>
+          <section class="overview-hero" aria-label="Today at a glance">
+            <div class="welcome-row">
+              <div>
+                <div class="eyebrow date-eyebrow" id="todayDate">MONDAY, DECEMBER 28</div>
+                <h1>Today at a glance</h1>
+                <p class="welcome-subtitle">Good morning, Markus. Your training and recovery in one clear view.</p>
+              </div>
+              <div class="date-controls">
+                <button class="date-arrow" type="button" id="datePrev" aria-label="Previous day">‹</button>
+                <span id="dateLabel">Today</span>
+                <button class="date-arrow" type="button" id="dateNext" aria-label="Next day">›</button>
+              </div>
             </div>
-            <div class="date-controls">
-              <button class="date-arrow" type="button" id="datePrev" aria-label="Previous day">‹</button>
-              <span id="dateLabel">Today</span>
-              <button class="date-arrow" type="button" id="dateNext" aria-label="Next day">›</button>
-            </div>
-          </section>
-
-          <section class="coach-banner" aria-label="Coach summary">
-            <div class="coach-avatar"><span>✦</span></div>
-            <div class="coach-copy">
-              <div class="coach-title-row"><span class="coach-label">READINESS ESTIMATE</span><span class="coach-updated" id="coachUpdated">A GOOD DAY TO BUILD</span></div>
-              <p id="coachSummary">You’ve stacked a steady week, and your recovery looks ready for a little more. Keep today focused, then give yourself an easy landing.</p>
-            </div>
-            <div class="readiness-ring" id="readinessRing" aria-label="Readiness score 82 out of 100">
-              <div class="ring-inner"><strong id="readinessScore">82</strong><small>READY</small></div>
+            <div class="coach-banner" aria-label="Coach summary">
+              <div class="coach-copy">
+                <div class="coach-title-row"><span class="coach-label">READINESS</span><span class="coach-updated" id="coachUpdated">A GOOD DAY TO BUILD</span></div>
+                <p id="coachSummary">You’ve stacked a steady week, and your recovery looks ready for a little more. Keep today focused, then give yourself an easy landing.</p>
+              </div>
+              <div class="readiness-ring" id="readinessRing" aria-label="Readiness score 82 out of 100">
+                <div class="ring-inner"><strong id="readinessScore">82</strong><small>READY</small></div>
+              </div>
+              <div class="overview-metric"><span>LAST NIGHT</span><strong id="heroSleepValue">7h 46m</strong><small>Sleep</small></div>
+              <div class="overview-metric"><span>THIS WEEK</span><strong id="weekHours">4h 18m</strong><small><b id="activityCount">5</b> sessions</small></div>
             </div>
           </section>
 
@@ -112,22 +109,6 @@
               <p class="data-note" id="dataNote">Readiness combines Garmin signals, recent training, and your personal check-in. Values shown are sample data.</p>
             </article>
 
-            <article class="card load-card">
-              <div class="card-head"><div><div class="eyebrow">TRAINING RHYTHM</div><h2 id="loadTitle">A balanced week</h2></div><span class="trend-chip"><span>↗</span> <span id="loadChange">+8%</span></span></div>
-              <div class="load-highlight"><div><strong id="weekHours">4h 18m</strong><small>training time · last 7 days</small></div><div class="activity-count"><strong id="activityCount">5</strong><small>sessions</small></div></div>
-              <div class="bar-chart" id="weekChart" role="img" aria-label="Training time over the last seven days"></div>
-              <div class="chart-legend"><span><i></i>Training time</span><span id="weekRange">LAST 7 DAYS</span></div>
-            </article>
-
-            <article class="card recent-card">
-              <div class="card-head"><div><div class="eyebrow">RECENT TRAINING</div><h2>What you’ve been up to</h2></div><a href="#training" class="view-all" id="viewTraining">View training <span>→</span></a></div>
-              <div class="activity-list" id="activityList">
-                <div class="activity-row"><div class="activity-type run-type">↗</div><div class="activity-name"><strong>Easy run</strong><small>Yesterday · 38 min</small></div><div class="activity-distance">5.8 <small>km</small></div><span class="activity-arrow">↗</span></div>
-                <div class="activity-row"><div class="activity-type ride-type">↗</div><div class="activity-name"><strong>Outdoor ride</strong><small>Saturday · 1h 12m</small></div><div class="activity-distance">28.4 <small>km</small></div><span class="activity-arrow">↗</span></div>
-                <div class="activity-row"><div class="activity-type run-type">↗</div><div class="activity-name"><strong>Progression run</strong><small>Friday · 46 min</small></div><div class="activity-distance">7.1 <small>km</small></div><span class="activity-arrow">↗</span></div>
-              </div>
-              <div class="garmin-attribution"><span class="garmin-dot"></span><span>Activity summaries from Garmin Connect</span></div>
-            </article>
           </section>
 
           <section class="trend-section" id="trends">
@@ -153,6 +134,16 @@
                 <div class="trend-legend"><span><i class="training-legend-dot"></i><span id="trainingLegendLabel">Training minutes</span></span><span>Based on recorded activities</span></div>
               </article>
             </div>
+          </section>
+
+          <section class="card recent-card recent-section">
+            <div class="card-head"><div><div class="eyebrow">RECENT TRAINING</div><h2>What you’ve been up to</h2></div><a href="#training" class="view-all" id="viewTraining">View training <span>→</span></a></div>
+            <div class="activity-list" id="activityList">
+              <div class="activity-row"><div class="activity-type run-type">↗</div><div class="activity-name"><strong>Easy run</strong><small>Yesterday · 38 min</small></div><div class="activity-distance">5.8 <small>km</small></div><span class="activity-arrow">↗</span></div>
+              <div class="activity-row"><div class="activity-type ride-type">↗</div><div class="activity-name"><strong>Outdoor ride</strong><small>Saturday · 1h 12m</small></div><div class="activity-distance">28.4 <small>km</small></div><span class="activity-arrow">↗</span></div>
+              <div class="activity-row"><div class="activity-type run-type">↗</div><div class="activity-name"><strong>Progression run</strong><small>Friday · 46 min</small></div><div class="activity-distance">7.1 <small>km</small></div><span class="activity-arrow">↗</span></div>
+            </div>
+            <div class="garmin-attribution"><span class="garmin-dot"></span><span>Activity summaries from Garmin Connect</span></div>
           </section>
 
           <section class="bottom-note"><span class="bottom-spark">✳</span><p><strong>Training is a conversation.</strong> Use this suggestion as a starting point, and adjust for how you feel in the moment.</p><a href="#" id="whyLink">How this works <span>↗</span></a></section>

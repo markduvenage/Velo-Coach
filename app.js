@@ -94,6 +94,7 @@ function updateSignals() {
   const soreness = Number(currentCheckin.soreness);
   const stress = Number(currentCheckin.stress);
   $("sleepValue").textContent = sleep === null ? "—" : `${Math.floor(sleep)}h ${String(Math.round((sleep % 1) * 60)).padStart(2, "0")}m`;
+  $("heroSleepValue").textContent = $("sleepValue").textContent;
   $("sleepHint").textContent = sleep === null ? "Not available from Garmin today" : sleepScore !== null && sleepScore !== undefined ? `Garmin score ${Math.round(sleepScore)} / 100` : liveGarmin ? "Garmin sleep summary" : "Sample sleep value";
   $("sleepQuality").textContent = sleep === null ? "—" : sleep >= 7.5 ? "GOOD" : sleep >= 6.5 ? "OKAY" : "LOW";
   $("sleepQuality").className = `signal-quality ${sleep === null ? "neutral" : sleep >= 7.5 ? "good" : "neutral"}`;
@@ -213,20 +214,6 @@ function renderActivities() {
   const hours = Math.floor(minutes / 60);
   $("weekHours").textContent = `${hours ? `${hours}h ` : ""}${minutes % 60}m`;
   $("activityCount").textContent = week.length;
-  const bars = [];
-  const max = Math.max(60, ...Array.from({ length: 7 }, (_, i) => {
-    const day = new Date(); day.setHours(12, 0, 0, 0); day.setDate(day.getDate() - (6 - i));
-    const key = localDateKey(day);
-    return week.filter((a) => a.date === key).reduce((sum, a) => sum + Number(a.durationMinutes || 0), 0);
-  }));
-  for (let i = 0; i < 7; i++) {
-    const day = new Date(); day.setHours(12, 0, 0, 0); day.setDate(day.getDate() - (6 - i));
-    const key = localDateKey(day);
-    const value = week.filter((a) => a.date === key).reduce((sum, a) => sum + Number(a.durationMinutes || 0), 0);
-    const height = value ? Math.max(8, Math.round((value / max) * 52)) : 3;
-    bars.push(`<div class="chart-day ${i === 6 ? "today" : ""}"><div class="bar-track"><div class="bar-fill" style="height:${height}px" title="${value} minutes"></div></div><span>${new Intl.DateTimeFormat(undefined, { weekday: "narrow" }).format(day)}</span></div>`);
-  }
-  $("weekChart").innerHTML = bars.join("");
   $("activityList").innerHTML = activities.slice(0, 3).map((item) => {
     const sport = String(item.sport || "Activity");
     const isRide = /ride|cycle|bike/i.test(sport);
