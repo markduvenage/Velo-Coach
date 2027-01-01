@@ -5,6 +5,11 @@ const { configured, googleConfigured, createOAuthCookie, sendJSON, sendError } =
 module.exports = async function googleStart(req, res) {
   try {
     if (req.method !== "GET") { res.setHeader("Allow", "GET"); return sendJSON(res, 405, { error: "Method not allowed." }); }
+    const callbackUrl = new URL(process.env.GOOGLE_REDIRECT_URI || "https://velo-coach-black.vercel.app/api/auth/google/callback");
+    const requestHost = String(req.headers?.host || "").split(":")[0].toLowerCase();
+    if (requestHost && requestHost !== callbackUrl.hostname.toLowerCase()) {
+      return res.redirect(302, `${callbackUrl.origin}/api/auth/google`);
+    }
     if (!configured() || !googleConfigured() || !store.isConfigured() || !process.env.GOOGLE_ALLOWED_EMAILS) {
       return res.redirect(302, "/?google_error=not_configured");
     }
