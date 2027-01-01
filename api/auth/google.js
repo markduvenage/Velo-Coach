@@ -5,9 +5,9 @@ const { configured, googleConfigured, createOAuthCookie, sendJSON, sendError } =
 module.exports = async function googleStart(req, res) {
   try {
     if (req.method !== "GET") { res.setHeader("Allow", "GET"); return sendJSON(res, 405, { error: "Method not allowed." }); }
-    if (!configured() || !googleConfigured()) return sendJSON(res, 503, { error: "Google sign-in isn’t configured yet. Add the Google OAuth settings in Vercel." });
-    if (!store.isConfigured()) return sendJSON(res, 503, { error: "Account storage isn’t configured yet. Connect Upstash Redis in Vercel." });
-    if (!process.env.GOOGLE_ALLOWED_EMAILS) return sendJSON(res, 503, { error: "The private access list isn’t configured yet. Add GOOGLE_ALLOWED_EMAILS in Vercel." });
+    if (!configured() || !googleConfigured() || !store.isConfigured() || !process.env.GOOGLE_ALLOWED_EMAILS) {
+      return res.redirect(302, "/?google_error=not_configured");
+    }
 
     const state = crypto.randomBytes(32).toString("base64url");
     const verifier = crypto.randomBytes(32).toString("base64url");
