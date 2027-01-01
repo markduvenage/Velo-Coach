@@ -42,7 +42,7 @@ module.exports = async function googleCallback(req, res) {
     if (!profileResponse.ok || !profile.sub || !email || profile.email_verified !== true) return sendJSON(res, 401, { error: "Google didn’t return a verified email address for this account." });
     if (!allowedEmails().has(email)) {
       res.setHeader("Set-Cookie", clearOAuthCookie(req));
-      return res.status(403).send("This Google account isn’t on Velo Coach’s private access list. Ask the owner to add your email, then try again.");
+      return res.redirect(302, "/?google_error=not_invited");
     }
 
     const uid = crypto.createHash("sha256").update(String(profile.sub), "utf8").digest("hex");
