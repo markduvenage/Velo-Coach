@@ -396,8 +396,14 @@ async function checkSession() {
     currentUserId = currentUser?.id || "";
     garminConnected = Boolean(data.garminConnected);
     updateAccountUI();
-    if (new URLSearchParams(location.search).has("google_error")) {
-      setStatus("loginStatus", "Google sign-in was cancelled. Try again when you’re ready.", true);
+    const googleError = new URLSearchParams(location.search).get("google_error");
+    if (googleError) {
+      const messages = {
+        not_configured: "Google login setup is incomplete. The owner needs to configure Google OAuth, the invited email list, and Upstash storage in Vercel.",
+        not_invited: "This Google account isn’t on the private access list. Ask Markus to add its email in Vercel.",
+        cancelled: "Google sign-in was cancelled. Try again when you’re ready."
+      };
+      setStatus("loginStatus", messages[googleError] || "Google sign-in didn’t finish. Check the Vercel configuration and try again.", true);
       showModal("loginBackdrop");
       history.replaceState(null, "", location.pathname);
     }
