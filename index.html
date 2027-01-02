@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/styles.css?v=weekly" />
   </head>
   <body>
     <div class="app-shell">
@@ -65,34 +65,51 @@
                 <div class="ring-inner"><strong id="readinessScore">82</strong><small>READY</small></div>
               </div>
               <div class="overview-metric"><span>LAST NIGHT</span><strong id="heroSleepValue">7h 46m</strong><small>Sleep</small></div>
-              <div class="overview-metric"><span>THIS WEEK</span><strong id="weekHours">4h 18m</strong><small><b id="activityCount">5</b> sessions</small></div>
+              <div class="overview-metric"><span>LOGGED THIS WEEK</span><strong id="weekHours">4h 18m</strong><small><b id="activityCount">5</b> sessions</small></div>
             </div>
           </section>
 
           <section class="dashboard-grid">
             <article class="card workout-card" id="training">
-              <div class="card-head">
-                <div><div class="eyebrow">TODAY’S SESSION</div><h2 id="workoutTitle">Steady aerobic</h2></div>
-                <span class="session-tag" id="workoutTag">BUILD</span>
+              <header class="week-header">
+                <h2>This week <span id="weekDates"></span></h2>
+                <span id="weekTotal"></span>
+                <button type="button" id="adjustPlan" class="week-action">Adjust plan</button>
+              </header>
+              <div id="weekDays" role="group" aria-label="Training week"></div>
+              <p id="weekNote"></p>
+              <div id="weekDetail" aria-live="polite">
+                <div class="session-overview">
+                  <div class="session-heading">
+                    <strong id="sessionDay">Today’s session</strong>
+                    <button type="button" class="week-action" id="returnToday" hidden>Today</button>
+                  </div>
+                  <h2 id="workoutTitle"></h2>
+                  <div class="session-meta" id="sessionMeta">
+                    <span id="workoutMinutes"></span>
+                    <span id="workoutType"></span>
+                    <span id="workoutEffort"></span>
+                  </div>
+                  <p id="workoutWhy"></p>
+                </div>
+                <div class="session-breakdown">
+                  <div id="workoutSteps"></div>
+                  <div id="routeSuggestion" class="route-suggestion" hidden>
+                  <button class="primary-button" id="suggestRoute" type="button">Suggest a route <span>→</span></button>
+                  <p id="routeStatus" class="ai-status" role="status"></p>
+                  <a id="routeLink" class="route-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Open cycling route ↗</a>
+                  </div>
+                </div>
               </div>
-              <div class="workout-summary"><div class="workout-time"><span class="big-number" id="workoutMinutes">42</span><span class="unit">min</span></div><div class="workout-meta"><span id="workoutType">Easy run</span><span class="meta-divider"></span><span id="workoutEffort">Comfortable effort</span></div></div>
-              <div class="workout-rule"></div>
-              <div class="workout-steps" id="workoutSteps">
-                <div class="step-row"><span class="step-index">01</span><div><strong>Settle in</strong><small>10 min · relaxed, conversational</small></div><span class="step-mark"></span></div>
-                <div class="step-row"><span class="step-index">02</span><div><strong>Find your rhythm</strong><small>25 min · smooth and steady</small></div><span class="step-mark"></span></div>
-                <div class="step-row"><span class="step-index">03</span><div><strong>Ease out</strong><small>7 min · gentle cooldown</small></div><span class="step-mark"></span></div>
-              </div>
-              <div class="workout-foot"><span class="foot-icon">↗</span><span id="workoutWhy">A steady session supports your base without adding a big recovery cost.</span></div>
+            </article>
+
+            <article class="card coach-settings">
+              <h2>Daily coaching</h2>
               <div class="ai-coach-controls">
                 <label for="trainingGoal">Your training goal</label>
                 <input id="trainingGoal" type="text" maxlength="240" placeholder="e.g. Build endurance for a 100 km ride" />
                 <button class="primary-button ai-generate" id="generatePlan" type="button">Generate today’s AI plan <span>→</span></button>
                 <p class="ai-status" id="aiStatus" role="status">Sync Garmin first to use your real training data. Your goal is saved on this device.</p>
-                <div id="routeSuggestion" class="route-suggestion" hidden>
-                  <button class="text-link" id="suggestRoute" type="button">Suggest a nearby route <span>→</span></button>
-                  <p id="routeStatus" class="ai-status" role="status"></p>
-                  <a id="routeLink" class="route-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Open cycling route ↗</a>
-                </div>
               </div>
               <button class="text-link checkin-link" id="checkinLink" type="button">Update today’s check-in <span>→</span></button>
             </article>
@@ -200,7 +217,20 @@
       </section>
     </div>
 
-    <script src="/app.js" defer></script>
+    <dialog id="planEditor" class="modal" aria-labelledby="editorTitle">
+      <form id="planForm">
+        <h2 id="editorTitle">Adjust upcoming sessions</h2>
+        <p class="modal-copy">Choose a session for each remaining day. Changes are saved on this device for this week.</p>
+        <div id="planFields"></div>
+        <p id="planError" role="alert"></p>
+        <div class="editor-actions">
+          <button type="button" id="cancelPlan" class="week-action">Cancel</button>
+          <button type="submit" class="primary-button">Save plan</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script src="/app.js?v=weekly" defer></script>
   </body>
 </html>
 
