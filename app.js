@@ -139,6 +139,186 @@ function updateSignals() {
     : `Sample Garmin signals. Your check-in: energy ${energy}/5, soreness ${soreness}/5, self stress ${stress}/5.`;
 }
 
+// Example sessions fill the remaining days until a weekly coach is available.
+const sessionOptions = {
+  run: { title: "Easy run", duration: 40, icon: "↗", effort: "Easy", why: "Keep a conversational pace.", steps: [["Easy run", "Choose a familiar route."]] },
+  strength: { title: "Strength", duration: 30, icon: "◆", effort: "Moderate", why: "Focus on controlled movements.", steps: [["Strength", "Use your usual strength routine."]] },
+  tempo: { title: "Tempo ride", duration: 60, icon: "🚲︎", effort: "Moderate", why: "Keep the harder efforts steady.", steps: [["Warm up", "10 min · Easy spin"], ["Tempo intervals", "40 min · 4 × 6 min steady, 4 min easy after each"], ["Cool down", "10 min · Light spin"]] },
+  long: { title: "Long ride", duration: 110, icon: "🚲︎", effort: "Easy", why: "Ride at a sustainable pace.", steps: [["Endurance ride", "Choose a familiar route and allow time for breaks."]] },
+  rest: { title: "Rest", duration: 0, icon: "☾", why: "Take a day off structured training.", steps: [["Recovery day", "No workout scheduled."]] }
+};
+const exampleWeek = ["run", "strength", "tempo", "rest", "run", "long", "rest"];
+let dailyWorkout;
+let previewDate = "";
+
+function weekDates() {
+  const monday = new Date();
+  monday.setHours(12, 0, 0, 0);
+  monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
+  return exampleWeek.map((_, index) => {
+    const date = new Date(monday);
+    date.setDate(date.getDate() + index);
+    return date;
+  });
+}
+
+function weekKey(dates) {
+  return `velo-coach-week:${currentUserId || "guest"}:${localDateKey(dates[0])}`;
+}
+
+function upcomingSessions(dates) {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(weekKey(dates))); } catch { saved = null; }
+  return exampleWeek.map((fallback, index) => {
+    const choice = saved?.[index];
+    return Object.hasOwn(sessionOptions, choice) ? choice : fallback;
+  });
+}
+
+function activityIcon(sport) {
+  if (/bike|cycl|ride/i.test(sport)) return "🚲︎";
+  if (/run|walk|hik/i.test(sport)) return "↗";
+  if (/strength|weight/i.test(sport)) return "◆";
+  return "◌";
+}
+
+function recordedDay(records) {
+  const duration = records.reduce((sum, item) => sum + item.durationMinutes, 0);
+  if (!records.length) {
+    return { title: "No activity", duration: 0, icon: "–", steps: [], why: "No activity recorded for this day." };
+  }
+  const first = records[0];
+  return {
+    title: records.length > 1 ? `${records.length} sessions` : first.sport.replaceAll("_", " "),
+    icon: activityIcon(first.sport), duration, completed: true, count: records.length,
+    why: liveGarmin ? "Recorded on Garmin" : "Sample activity",
+    steps: records.map(item => [item.name, `${item.durationMinutes} min · ${item.distanceKm.toFixed(1)} km`])
+  };
+}
+
+function formatMinutes(minutes) {
+  if (minutes < 60) return `${minutes} min`;
+  const remainder = minutes % 60;
+  return `${Math.floor(minutes / 60)}h${remainder ? " " + remainder + "m" : ""}`;
+}
+
+function renderWeek() {
+  const dates = weekDates();
+  const choices = upcomingSessions(dates);
+  const today = localDateKey(new Date());
+  const coachDate = localDateKey(selectedDate());
+  const days = dates.map((date, index) => {
+    const key = localDateKey(date);
+    const records = activities.filter(item => item.date === key);
+    let session;
+    if (key === coachDate) session = { ...dailyWorkout, completed: records.length > 0 };
+    else if (key > today) session = sessionOptions[choices[index]];
+    else session = recordedDay(records);
+    return { ...session, date, key };
+  });
+  const active = days.find(day => day.key === previewDate);
+  const showingCoach = !active || active.key === coachDate;
+  const selected = showingCoach ? dailyWorkout : active;
+  const selectedKey = showingCoach ? coachDate : active.key;
+  const count = days.reduce((sum, day) => sum + (day.count || Number(day.duration > 0)), 0);
+  const logged = activities.filter(item => item.date >= localDateKey(dates[0]) && item.date <= today);
+  const loggedMinutes = logged.reduce((sum, item) => sum + item.durationMinutes, 0);
+  $("weekHours").textContent = formatMinutes(loggedMinutes);
+  $("activityCount").textContent = logged.length;
+  const minutes = days.reduce((sum, day) => sum + day.duration, 0);
+  const time = formatMinutes(minutes);
+  const first = dates[0], last = dates[6];
+  const shortDate = { month: "short", day: "numeric" };
+  $("weekDates").textContent = `${fmtDate(first, shortDate)} – ${fmtDate(last, shortDate)}`;
+  $("weekTotal").textContent = `${count} session${count === 1 ? "" : "s"} · ${time}`;
+  $("adjustPlan").hidden = today === localDateKey(last);
+  $("weekNote").textContent = $("adjustPlan").hidden ? "" : "Upcoming sessions are examples. Adjust them to fit your week.";
+  const focusedDate = document.activeElement?.dataset.weekDate;
+  $("weekDays").innerHTML = days.map(day => {
+    const label = fmtDate(day.date, { weekday: "short", day: "numeric" });
+    return `<button type="button" class="week-day" data-week-date="${day.key}" aria-pressed="${day.key === selectedKey}" aria-current="${day.key === today ? "date" : "false"}" aria-controls="weekDetail">
+      <span class="day-label">${label}${day.key === today ? ' <small>Today</small>' : ""}${day.completed ? ' <span class="day-check" aria-label="Activity recorded">✓</span>' : ""}</span>
+      <span class="day-icon" aria-hidden="true">${day.icon}</span>
+      <strong>${escapeHtml(day.title)}</strong>
+      <span>${day.duration ? day.duration + " min" : "—"}</span>
+    </button>`;
+  }).join("");
+  if (focusedDate) $("weekDays").querySelector(`[data-week-date="${focusedDate}"]`)?.focus({ preventScroll: true });
+
+  const date = showingCoach ? selectedDate() : active.date;
+  $("sessionDay").textContent = selectedKey === today ? "Today’s session" : fmtDate(date, { weekday: "long", month: "short", day: "numeric" });
+  $("returnToday").hidden = selectedKey === today;
+  $("workoutTitle").textContent = selected.title;
+  $("workoutMinutes").textContent = selected.duration ? selected.duration + " min" : "";
+  $("workoutType").textContent = selected.type || "";
+  $("workoutEffort").textContent = selected.effort || "";
+  $("workoutWhy").textContent = selected.why;
+  $("workoutSteps").innerHTML = selected.steps.map(([title, detail]) => {
+    const match = detail.match(/^(\d+ min) · (.+)$/);
+    return `<div class="step-row"><div><strong>${escapeHtml(title)}</strong><small>${escapeHtml(match ? match[2] : detail)}</small></div>${match ? `<b>${match[1]}</b>` : ""}</div>`;
+  }).join("");
+  $("routeSuggestion").hidden = !showingCoach || !currentAiPlan || currentAiPlan.route_mode === "none" || !(currentAiPlan.route_distance_km > 0);
+}
+
+$("weekDays").addEventListener("click", event => {
+  const button = event.target.closest("[data-week-date]");
+  if (!button) return;
+  previewDate = button.dataset.weekDate;
+  if (previewDate === localDateKey(new Date()) && selectedOffset !== 0) {
+    selectedOffset = 0;
+    updateDate();
+  } else renderWeek();
+});
+
+$("returnToday").addEventListener("click", () => {
+  previewDate = "";
+  if (selectedOffset !== 0) {
+    selectedOffset = 0;
+    updateDate();
+  } else renderWeek();
+  $("weekDays").querySelector('[aria-current="date"]')?.focus();
+});
+
+$("adjustPlan").addEventListener("click", () => {
+  const dates = weekDates();
+  const choices = upcomingSessions(dates);
+  const today = localDateKey(new Date());
+  $("planError").textContent = "";
+  $("planFields").replaceChildren();
+  dates.forEach((date, index) => {
+    if (localDateKey(date) <= today) return;
+    const label = document.createElement("label");
+    label.textContent = fmtDate(date, { weekday: "short", day: "numeric" });
+    const select = document.createElement("select");
+    select.name = index;
+    for (const [key, session] of Object.entries(sessionOptions)) {
+      const text = session.duration ? `${session.title} · ${session.duration} min` : session.title;
+      select.add(new Option(text, key, false, choices[index] === key));
+    }
+    label.append(select);
+    $("planFields").append(label);
+  });
+  $("planForm").dataset.week = weekKey(dates);
+  $("planEditor").showModal();
+});
+
+$("cancelPlan").addEventListener("click", () => $("planEditor").close());
+$("planForm").addEventListener("submit", event => {
+  event.preventDefault();
+  const dates = weekDates();
+  const key = weekKey(dates);
+  if (event.currentTarget.dataset.week !== key) {
+    $("planError").textContent = "The week or account has changed. Reopen the plan to edit it.";
+    return;
+  }
+  const choices = upcomingSessions(dates);
+  for (const [index, value] of new FormData(event.currentTarget)) choices[index] = value;
+  try { localStorage.setItem(key, JSON.stringify(choices)); }
+  catch { $("planError").textContent = "Unable to save the plan on this device."; return; }
+  $("planEditor").close();
+  renderWeek();
+});
+
 function updateTrainingAdvice() {
   const score = readinessScore();
   const relativeDays = (activity) => daysSince(activity.date) - selectedOffset;
@@ -146,24 +326,24 @@ function updateTrainingAdvice() {
   const weekMinutes = activities.filter((a) => relativeDays(a) >= 0 && relativeDays(a) < 7).reduce((sum, a) => sum + a.durationMinutes, 0);
   const soreness = Number(currentCheckin.soreness);
   const energy = Number(currentCheckin.energy);
-  let title, type, duration, tag, effort, why, summary, steps;
+  let title, type, duration, effort, why, summary, steps;
   if (score < 48 || soreness >= 5) {
-    title = "Recovery first"; type = "Walk or full rest"; duration = 25; tag = "RECOVER"; effort = "Very easy";
+    title = "Recovery first"; type = "Walk or full rest"; duration = 25; effort = "Very easy";
     why = "Your Garmin signals and check-in point to recovery today. A short walk is enough; rest is a productive option too.";
     summary = "Your body is asking for a lighter day. Let recovery do some of the work, and come back when you feel more settled.";
     steps = [["Take the pressure off", "20–25 min · easy walk or full rest"], ["Check in again", "Notice whether energy comes back later"]];
   } else if (score < 66 || recentMinutes > 100 || (weekMinutes > 300 && energy < 4)) {
-    title = "Easy reset"; type = "Light aerobic"; duration = 30; tag = "EASY"; effort = "Keep it conversational";
+    title = "Easy reset"; type = "Light aerobic"; duration = 30; effort = "Keep it conversational";
     why = "A gentle session keeps your rhythm while leaving room for sleep and recovery to catch up.";
     summary = "You can keep the habit today, but there’s no need to chase a hard effort. Leave feeling better than you started.";
     steps = [["Warm into it", "8 min · easy and unhurried"], ["Stay relaxed", "15 min · nose-breathing pace"], ["Wind down", "7 min · gentle cooldown"]];
   } else if (score >= 80 && weekMinutes < 260 && recentMinutes < 70) {
-    title = "Steady aerobic"; type = "Easy run, ride, or walk"; duration = 42; tag = "BUILD"; effort = "Comfortable effort";
+    title = "Steady aerobic"; type = "Easy run, ride, or walk"; duration = 42; effort = "Comfortable effort";
     why = "Your Garmin signals look positive and recent training leaves room to build. Keep this smooth and finish with plenty in reserve.";
     summary = "Your recovery looks ready for a focused base session. Keep today smooth, then give yourself an easy landing.";
     steps = [["Settle in", "10 min · relaxed, conversational"], ["Find your rhythm", "25 min · smooth and steady"], ["Ease out", "7 min · gentle cooldown"]];
   } else {
-    title = "Steady aerobic"; type = "Easy aerobic"; duration = 38; tag = "STEADY"; effort = "Smooth, not forced";
+    title = "Steady aerobic"; type = "Easy aerobic"; duration = 38; effort = "Smooth, not forced";
     why = "Your signals are steady. A relaxed aerobic session supports consistency without adding unnecessary strain.";
     summary = "You’re in a good place for an uncomplicated session. Keep your effort smooth and let consistency lead.";
     steps = [["Settle in", "8 min · easy movement"], ["Stay steady", "24 min · conversational pace"], ["Ease out", "6 min · gentle cooldown"]];
@@ -173,35 +353,20 @@ function updateTrainingAdvice() {
   $("readinessRing").setAttribute("aria-label", `Readiness estimate ${score} out of 100`);
   $("coachUpdated").textContent = score >= 80 ? "A GOOD DAY TO BUILD" : score >= 65 ? "KEEP IT STEADY" : "MAKE ROOM TO RECOVER";
   $("coachSummary").textContent = summary;
-  $("workoutTitle").textContent = title;
-  $("workoutType").textContent = type;
-  $("workoutMinutes").textContent = duration;
-  $("workoutTag").textContent = tag;
-  $("workoutEffort").textContent = effort;
-  $("workoutWhy").textContent = why;
   if (currentAiPlan) {
     title = currentAiPlan.title;
     type = currentAiPlan.sport;
     duration = currentAiPlan.duration_minutes;
-    tag = "AI PLAN";
     effort = currentAiPlan.intensity;
-    summary = currentAiPlan.summary;
     why = currentAiPlan.rationale;
     steps = currentAiPlan.steps.map((step) => [step.label, step.detail]);
     $("coachUpdated").textContent = "PERSONALIZED FOR TODAY";
     $("coachSummary").textContent = currentAiPlan.summary;
-    $("routeSuggestion").hidden = currentAiPlan.route_mode === "none" || !(currentAiPlan.route_distance_km > 0);
     $("routeStatus").textContent = "Your location is requested only when you tap the route button. It isn’t sent to OpenAI or saved by Velo Coach.";
     $("routeLink").hidden = true;
   }
-  $("workoutTitle").textContent = title;
-  $("workoutType").textContent = type;
-  $("workoutMinutes").textContent = duration;
-  $("workoutTag").textContent = tag;
-  $("workoutEffort").textContent = effort;
-  $("workoutWhy").textContent = why;
-  if (currentAiPlan) $("coachSummary").textContent = summary;
-  $("workoutSteps").innerHTML = steps.map((step, index) => `<div class="step-row"><span class="step-index">${String(index + 1).padStart(2, "0")}</span><div><strong>${escapeHtml(step[0])}</strong><small>${escapeHtml(step[1])}</small></div><span class="step-mark"></span></div>`).join("");
+  dailyWorkout = { title, type, duration, effort, why, steps, icon: activityIcon(type) };
+  renderWeek();
 }
 
 function clearAiPlan(message = "") {
@@ -230,13 +395,6 @@ function buildRouteUrl(latitude, longitude, targetKm, mode) {
 }
 
 function renderActivities() {
-  const now = new Date(); now.setHours(23, 59, 59, 999);
-  const windowStart = new Date(); windowStart.setHours(0, 0, 0, 0); windowStart.setDate(windowStart.getDate() - 6);
-  const week = activities.filter((item) => { const date = new Date(`${item.date}T12:00:00`); return date >= windowStart && date <= now; });
-  const minutes = week.reduce((sum, item) => sum + Number(item.durationMinutes || 0), 0);
-  const hours = Math.floor(minutes / 60);
-  $("weekHours").textContent = `${hours ? `${hours}h ` : ""}${minutes % 60}m`;
-  $("activityCount").textContent = week.length;
   $("activityList").innerHTML = activities.slice(0, 3).map((item) => {
     const sport = String(item.sport || "Activity");
     const isRide = /ride|cycle|bike/i.test(sport);
@@ -394,6 +552,7 @@ async function checkSession() {
     authenticated = Boolean(data.authenticated);
     currentUser = data.user || null;
     currentUserId = currentUser?.id || "";
+    previewDate = "";
     garminConnected = Boolean(data.garminConnected);
     updateAccountUI();
     const googleError = new URLSearchParams(location.search).get("google_error");
@@ -416,6 +575,7 @@ async function checkSession() {
 }
 
 function updateDate() {
+  previewDate = "";
   if (currentAiPlan && currentAiPlanDate !== localDateKey(selectedDate())) clearAiPlan("You changed the selected date. Generate a plan for that day when ready.");
   const date = selectedDate();
   $("todayDate").textContent = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(date).toUpperCase();
@@ -477,6 +637,7 @@ $("generatePlan").addEventListener("click", async () => {
       checkinProvided: hasUserCheckin,
       activities: activities.slice(0, 28).map(({ date, sport, name, durationMinutes, distanceKm }) => ({ date, sport, name, durationMinutes, distanceKm }))
     }) });
+    previewDate = "";
     currentAiPlan = data.plan;
     currentAiPlanDate = localDateKey(selectedDate());
     updateTrainingAdvice();
@@ -488,10 +649,12 @@ $("generatePlan").addEventListener("click", async () => {
 $("suggestRoute").addEventListener("click", () => {
   if (!currentAiPlan || !currentAiPlan.route_distance_km) return;
   if (!navigator.geolocation) { setStatus("routeStatus", "This browser can’t share your location. Open the route suggestion on a device with location enabled.", true); return; }
+  const plan = currentAiPlan;
   const button = $("suggestRoute");
   button.disabled = true;
   setStatus("routeStatus", "Getting your location for this route only…");
   navigator.geolocation.getCurrentPosition(({ coords }) => {
+    if (plan !== currentAiPlan) { button.disabled = false; return; }
     const mode = currentAiPlan.route_mode;
     const url = buildRouteUrl(coords.latitude, coords.longitude, currentAiPlan.route_distance_km, mode);
     const link = $("routeLink");
@@ -564,6 +727,7 @@ $("disconnectGarmin").addEventListener("click", async () => {
   button.disabled = true;
   try {
     await api("/api/garmin-key", { method: "DELETE" });
+    currentAiPlan = null; previewDate = "";
     garminConnected = false; liveGarmin = false; activities = []; currentMetrics = { sleepHours: null, sleepScore: null, hrv: null, hrvBaseline: null, bodyBattery: null, restingHeartRate: null, stressLevel: null }; trendCache = {};
     updateConnectionUI(); updateSourcePill("Connect Garmin"); renderActivities(); await loadTrends();
     setStatus("garminStatus", "Your encrypted Garmin key was removed from Velo Coach.");
@@ -609,7 +773,7 @@ $("profileButton").addEventListener("click", async () => {
   if (authenticated) {
     try { await api("/api/session", { method: "DELETE" }); } catch { /* The signed cookie will expire with the browser. */ }
     authenticated = false; liveGarmin = false; hasUserCheckin = false; trendCache = {}; currentMetrics = { ...demo.metrics }; activities = demo.activities;
-    currentUser = null; currentUserId = ""; garminConnected = false; currentAiPlan = null;
+    currentUser = null; currentUserId = ""; garminConnected = false; currentAiPlan = null; previewDate = "";
     applyCheckin(demo.checkin); updateSourcePill("Sample data"); renderActivities();
     updateAccountUI();
     void loadTrends();
