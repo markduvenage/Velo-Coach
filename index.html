@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="/styles.css?v=weeks" />
+    <link rel="stylesheet" href="/styles.css?v=overview" />
   </head>
   <body>
     <div class="app-shell">
@@ -43,12 +43,15 @@
         </header>
 
         <div class="page-wrap">
-          <section class="overview-hero" aria-label="Today at a glance">
-            <div class="welcome-row">
-              <div>
-                <div class="eyebrow date-eyebrow" id="todayDate">MONDAY, DECEMBER 28</div>
-                <h1>Today at a glance</h1>
-                <p class="welcome-subtitle" id="welcomeSubtitle">Your training and recovery in one clear view.</p>
+          <section class="card epic" aria-labelledby="epicTitle">
+            <div class="epic-header">
+              <div class="epic-heading">
+                <h1 id="epicTitle">Cape Epic <span>March 2028</span></h1>
+                <div id="epicPhase"></div>
+              </div>
+              <div class="epic-readiness">
+                <span>Readiness</span>
+                <strong><span id="readinessScore">—</span> / 100</strong>
               </div>
               <div class="date-controls">
                 <button class="date-arrow" type="button" id="datePrev" aria-label="Previous day">‹</button>
@@ -56,29 +59,13 @@
                 <button class="date-arrow" type="button" id="dateNext" aria-label="Next day">›</button>
               </div>
             </div>
-            <div class="coach-banner" aria-label="Coach summary">
-              <div class="coach-copy">
-                <div class="coach-title-row"><span class="coach-label">READINESS</span><span class="coach-updated" id="coachUpdated">A GOOD DAY TO BUILD</span></div>
-                <p id="coachSummary">You’ve stacked a steady week, and your recovery looks ready for a little more. Keep today focused, then give yourself an easy landing.</p>
-              </div>
-              <div class="readiness-ring" id="readinessRing" aria-label="Readiness score 82 out of 100">
-                <div class="ring-inner"><strong id="readinessScore">82</strong><small>READY</small></div>
-              </div>
-              <div class="overview-metric"><span>LAST NIGHT</span><strong id="heroSleepValue">7h 46m</strong><small>Sleep</small></div>
-              <div class="overview-metric"><span>LOGGED THIS WEEK</span><strong id="weekHours">4h 18m</strong><small><b id="activityCount">5</b> sessions</small></div>
-            </div>
-          </section>
-
-          <section class="card epic" aria-labelledby="epicTitle">
-            <div class="card-head">
-              <div><div class="eyebrow">MARCH 2028 · MOUNTAIN BIKING</div>
-              <h2 id="epicTitle">Cape Epic</h2></div>
+            <div id="epicReport" aria-live="polite">Loading training reference…</div>
+            <div class="epic-footer">
+              <details><summary>View training phases</summary><div id="epicPhases"></div>
+                <a href="/cape-epic.md" target="_blank" rel="noopener">Open training guide ↗</a>
+              </details>
               <label><input type="checkbox" id="epicEnabled"> Use for coaching</label>
             </div>
-            <div id="epicReport" aria-live="polite">Loading training reference…</div>
-            <details><summary>View training phases</summary><div id="epicPhases"></div>
-              <a href="/cape-epic.md" target="_blank" rel="noopener">Open training guide ↗</a>
-            </details>
           </section>
 
           <section class="dashboard-grid">
@@ -86,6 +73,7 @@
               <header class="week-header">
                 <h2 aria-live="polite"><span id="weekHeading">This week</span> <span id="weekDates"></span></h2>
                 <span id="weekTotal"></span>
+                <span id="weekLogged"><strong id="weekHours"></strong> logged · <span id="activityCount"></span></span>
                 <button type="button" id="adjustPlan" class="week-action">Adjust plan</button>
                 <nav class="week-nav" aria-label="Browse training weeks">
                   <button type="button" id="resetWeek" class="week-action" hidden>This week</button>
@@ -252,6 +240,6 @@
     </dialog>
 
     <script src="/epic.js?v=1" defer></script>
-    <script src="/app.js?v=weeks" defer></script>
+    <script src="/app.js?v=overview" defer></script>
   </body>
 </html>

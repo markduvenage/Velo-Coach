@@ -62,7 +62,6 @@ function updateAccountUI(epicDefault = false) {
   $("profileEmail").textContent = currentUser?.email || "Google account";
   $("profileAvatar").textContent = currentUser?.name ? currentUser.name.trim().charAt(0).toUpperCase() : "G";
   $("profileButton").setAttribute("aria-label", authenticated ? `Sign out ${name}` : "Sign in with Google");
-  $("welcomeSubtitle").textContent = currentUser?.name ? `Welcome, ${currentUser.name.split(/\s+/)[0]}. Your training and recovery in one clear view.` : "Your training and recovery in one clear view.";
   $("trainingGoal").value = localStorage.getItem(goalStorageKey()) || "Build sustainable aerobic fitness";
   const preference = localStorage.getItem(epicKey());
   $("epicEnabled").checked = preference === null
@@ -128,7 +127,6 @@ function updateSignals() {
   const soreness = Number(currentCheckin.soreness);
   const stress = Number(currentCheckin.stress);
   $("sleepValue").textContent = sleep === null ? "—" : `${Math.floor(sleep)}h ${String(Math.round((sleep % 1) * 60)).padStart(2, "0")}m`;
-  $("heroSleepValue").textContent = $("sleepValue").textContent;
   $("sleepHint").textContent = sleep === null ? "Not available from Garmin today" : sleepScore !== null && sleepScore !== undefined ? `Garmin score ${Math.round(sleepScore)} / 100` : liveGarmin ? "Garmin sleep summary" : "Sample sleep value";
   $("sleepQuality").textContent = sleep === null ? "—" : sleep >= 7.5 ? "GOOD" : sleep >= 6.5 ? "OKAY" : "LOW";
   $("sleepQuality").className = `signal-quality ${sleep === null ? "neutral" : sleep >= 7.5 ? "good" : "neutral"}`;
@@ -309,7 +307,8 @@ function renderWeek() {
   const logged = activities.filter(item => item.date >= monday && item.date <= today);
   const loggedMinutes = logged.reduce((sum, item) => sum + item.durationMinutes, 0);
   $("weekHours").textContent = formatMinutes(loggedMinutes);
-  $("activityCount").textContent = logged.length;
+  $("activityCount").textContent = logged.length + (logged.length === 1 ? " session" : " sessions");
+  $("weekLogged").hidden = weekOffset > 0;
   const minutes = days.reduce((sum, day) => sum + day.duration, 0);
   const time = formatMinutes(minutes);
   const first = dates[0], last = dates[6];
@@ -454,15 +453,16 @@ function renderEpic(context) {
     !context ? "Sync Garmin to compare 28 days of cycling. Sample data is excluded." :
     r.partial ? "Some Garmin data is missing. Check sync before comparing." :
     r.sparse ? "No rides in the oldest seven days. Check history before judging progress." :
-    (next ? next + " " : "") + "Based on 28 days of Garmin cycling, including indoor rides. Check for gaps before adjusting training.";
-  box.innerHTML = `<b>${escapeHtml(p.name)}</b> · ${r.days > 0 ? r.days + " days to " : ""}provisional start ${epicPlan.start}
-    <br>${escapeHtml(p.focus)}
+    next || p.focus;
+  $("epicPhase").textContent = p.name + (r.days > 0 ? ` · ${r.days} days to provisional start` : "");
+  $("epicPhase").title = "Provisional start " + epicPlan.start;
+  box.innerHTML = `
     ${context && p.high ? `<div class="epic-grid">
-      ${tile("Weekly average",show(r.weekly),p.low+"–"+p.high+" h/week")}
+      ${tile("Weekly average · 28 days",show(r.weekly),p.low+"–"+p.high+" h/week")}
       ${tile("Longest ride",show(r.longest),"Aim for "+show(p.longest))}
       ${tile("Best consecutive days",show(r.pair)+" each",p.pair ? "Aim for "+show(p.pair)+" each" : "Optional this phase")}
       ${tile("Last 7 days",show(r.last7),escapeHtml(r.status))}
-    </div>` : "<br>"}${message}`;
+    </div>` : ""}<p>${escapeHtml(message)}</p>`;
 }
 
 $("epicEnabled").addEventListener("change", () => {
@@ -490,33 +490,25 @@ function updateTrainingAdvice() {
   const weekMinutes = activities.filter((a) => relativeDays(a) >= 0 && relativeDays(a) < 7).reduce((sum, a) => sum + a.durationMinutes, 0);
   const soreness = Number(currentCheckin.soreness);
   const energy = Number(currentCheckin.energy);
-  let title, type, duration, effort, why, summary, steps;
+  let title, type, duration, effort, why, steps;
   if (score < 48 || soreness >= 5) {
     title = "Recovery first"; type = "Walk or full rest"; duration = 25; effort = "Very easy";
     why = "Your Garmin signals and check-in point to recovery today. A short walk is enough; rest is a productive option too.";
-    summary = "Your body is asking for a lighter day. Let recovery do some of the work, and come back when you feel more settled.";
     steps = [["Take the pressure off", "20–25 min · easy walk or full rest"], ["Check in again", "Notice whether energy comes back later"]];
   } else if (score < 66 || recentMinutes > 100 || (weekMinutes > 300 && energy < 4)) {
     title = "Easy reset"; type = "Light aerobic"; duration = 30; effort = "Keep it conversational";
     why = "A gentle session keeps your rhythm while leaving room for sleep and recovery to catch up.";
-    summary = "You can keep the habit today, but there’s no need to chase a hard effort. Leave feeling better than you started.";
     steps = [["Warm into it", "8 min · easy and unhurried"], ["Stay relaxed", "15 min · nose-breathing pace"], ["Wind down", "7 min · gentle cooldown"]];
   } else if (score >= 80 && weekMinutes < 260 && recentMinutes < 70) {
     title = "Steady aerobic"; type = "Easy run, ride, or walk"; duration = 42; effort = "Comfortable effort";
     why = "Your Garmin signals look positive and recent training leaves room to build. Keep this smooth and finish with plenty in reserve.";
-    summary = "Your recovery looks ready for a focused base session. Keep today smooth, then give yourself an easy landing.";
     steps = [["Settle in", "10 min · relaxed, conversational"], ["Find your rhythm", "25 min · smooth and steady"], ["Ease out", "7 min · gentle cooldown"]];
   } else {
     title = "Steady aerobic"; type = "Easy aerobic"; duration = 38; effort = "Smooth, not forced";
     why = "Your signals are steady. A relaxed aerobic session supports consistency without adding unnecessary strain.";
-    summary = "You’re in a good place for an uncomplicated session. Keep your effort smooth and let consistency lead.";
     steps = [["Settle in", "8 min · easy movement"], ["Stay steady", "24 min · conversational pace"], ["Ease out", "6 min · gentle cooldown"]];
   }
-  $("readinessScore").textContent = score;
-  $("readinessRing").style.background = `conic-gradient(${score < 50 ? "#c99075" : score < 68 ? "#c8ad75" : "#6f9a75"} 0 ${score}%, #dce8da ${score}% 100%)`;
-  $("readinessRing").setAttribute("aria-label", `Readiness estimate ${score} out of 100`);
-  $("coachUpdated").textContent = score >= 80 ? "A GOOD DAY TO BUILD" : score >= 65 ? "KEEP IT STEADY" : "MAKE ROOM TO RECOVER";
-  $("coachSummary").textContent = summary;
+  $("readinessScore").textContent = liveGarmin && garminDate === localDateKey(selectedDate()) ? score : "—";
   const context = epicContext();
   renderEpic(context);
   if (usingEpic()) {
@@ -524,18 +516,14 @@ function updateTrainingAdvice() {
     type = duration ? "Cycling" : "";
     effort = duration ? "Conversational" : "";
     steps = duration ? [["Warm up", "5 min · gentle spin"], ["Ride", (duration-10)+" min · relaxed pace on familiar terrain"], ["Cool down", "5 min · easy spin"]] : [["Next step", why]];
-    $("coachUpdated").textContent = "CAPE EPIC · LOCAL";
-    $("coachSummary").textContent = context ? title + " · " + why : "Sync Garmin and load the training guide to start local coaching.";
   }
   if (currentAiPlan) {
     title = currentAiPlan.title;
     type = currentAiPlan.sport;
     duration = currentAiPlan.duration_minutes;
     effort = currentAiPlan.intensity;
-    why = currentAiPlan.rationale;
+    why = [currentAiPlan.summary, currentAiPlan.rationale].filter(Boolean).join(" ");
     steps = currentAiPlan.steps.map((step) => [step.label, step.detail]);
-    $("coachUpdated").textContent = "PERSONALIZED FOR TODAY";
-    $("coachSummary").textContent = currentAiPlan.summary;
     $("routeStatus").textContent = "Your location is requested only when you tap the route button. It isn’t sent to OpenAI or saved by Velo Coach.";
     $("routeLink").hidden = true;
   }
@@ -756,7 +744,7 @@ function updateDate() {
   previewDate = "";
   if (currentAiPlan && currentAiPlanDate !== localDateKey(selectedDate())) clearAiPlan("You changed the selected date. Generate a plan for that day when ready.");
   const date = selectedDate();
-  $("todayDate").textContent = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(date).toUpperCase();
+  $("dateLabel").title = fmtDate(date, { weekday: "long", month: "long", day: "numeric" });
   $("dateLabel").textContent = selectedOffset === 0 ? "Today" : selectedOffset === -1 ? "Yesterday" : fmtDate(date, { month: "short", day: "numeric" });
   $("dateNext").disabled = selectedOffset >= 0;
   void loadCheckinForDate();
