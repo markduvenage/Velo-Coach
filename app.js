@@ -160,13 +160,20 @@ const sessionOptions = {
   rest: { title: "Rest", duration: 0, icon: "☾", why: "Take a day off structured training.", steps: [["Recovery day", "No workout scheduled."]] }
 };
 const exampleWeek = ["run", "strength", "tempo", "rest", "run", "long", "rest"];
+const epicPreview = [
+  [0, 40, 30, 40, 0, 80, 30],
+  [0, 45, 30, 45, 0, 90, 30],
+  [0, 50, 30, 45, 0, 100, 35],
+  [0, 35, 20, 30, 0, 60, 20]
+];
+let weekOffset = 0;
 let dailyWorkout;
 let previewDate = "";
 
-function weekDates() {
+function weekDates(offset = weekOffset) {
   const monday = new Date();
   monday.setHours(12, 0, 0, 0);
-  monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
+  monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7 + offset * 7);
   return exampleWeek.map((_, index) => {
     const date = new Date(monday);
     date.setDate(date.getDate() + index);
@@ -182,12 +189,30 @@ function readPlan(key) {
   try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
 }
 
-function upcomingSessions(dates, saved = readPlan(weekKey(dates))) {
-  const defaults = usingEpic() ? ["rest","spin","strength","spin","rest","spin","rest"] : exampleWeek;
-  return defaults.map((fallback, index) => {
-    const choice = saved?.[index];
-    return Object.hasOwn(sessionOptions, choice) ? choice : fallback;
-  });
+function weekPlan(dates) {
+  const stored = readPlan(weekKey(dates));
+  const saved = Array.isArray(stored) ? stored : stored?.choices;
+  // Anchor the example cycle to a Monday so a week keeps its schedule as it approaches.
+  const monday = Date.parse(localDateKey(dates[0]));
+  const elapsedWeeks = Math.floor((monday - Date.UTC(2026, 11, 28)) / 604800000);
+  const cycle = (elapsedWeeks % epicPreview.length + epicPreview.length) % epicPreview.length;
+  const preview = stored?.epicPreview ?? (usingEpic() && weekOffset > 0);
+  const defaults = preview ? ["rest","spin","strength","spin","rest","long","trail"]
+    : usingEpic() ? ["rest","spin","strength","spin","rest","spin","rest"] : exampleWeek;
+  const options = { ...sessionOptions };
+  if (preview) {
+    const minutes = epicPreview[cycle];
+    const ride = (title, duration, why) => ({
+      ...sessionOptions.spin, title, duration, why,
+      steps: [["Warm up", "5 min · Easy spin"], ["Ride", (duration - 10) + " min · Comfortable pace"], ["Cool down", "5 min · Easy spin"]]
+    });
+    options.spin = ride("Easy ride", minutes[1], "Keep the effort comfortable and finish with energy to spare.");
+    options.long = ride("Long ride", minutes[5], "Choose a familiar route and practise eating and drinking on the bike.");
+    options.trail = ride("Trail ride", minutes[6], "Practise smooth braking and cornering on familiar trails.");
+    options.strength = { ...sessionOptions.strength, duration: minutes[2] };
+  }
+  const choices = defaults.map((fallback, index) => Object.hasOwn(options, saved?.[index]) ? saved[index] : fallback);
+  return { options, choices, saved, preview, lighter: preview && cycle === 3 };
 }
 
 function activityIcon(sport) {
@@ -259,29 +284,29 @@ function achievement(records, target) {
 function renderWeek() {
   const dates = weekDates();
   const storageKey = weekKey(dates);
-  const saved = readPlan(storageKey);
-  const choices = upcomingSessions(dates, saved);
+  const { options, choices, saved, lighter } = weekPlan(dates);
   const today = localDateKey(new Date());
   const coachDate = localDateKey(selectedDate());
   const days = dates.map((date, index) => {
     const key = localDateKey(date);
     const records = activities.filter(item => item.date === key);
     let session;
-    const hasPlan = key > today || Object.hasOwn(sessionOptions, saved?.[index]);
-    const planned = hasPlan ? sessionOptions[choices[index]] : null;
-    const target = liveGarmin ? dayTarget(`${storageKey}:target:${key}`, key, today, records, planned) : null;
+    const hasPlan = key > today || Object.hasOwn(options, saved?.[index]);
+    const planned = hasPlan ? options[choices[index]] : null;
+    const target = liveGarmin && !weekOffset ? dayTarget(`${storageKey}:target:${key}`, key, today, records, planned) : null;
     const result = liveGarmin && key <= today ? achievement(records, target) : null;
     if (key === coachDate && !result) session = dailyWorkout;
-    else if (key > today) session = sessionOptions[choices[index]];
+    else if (key > today) session = planned;
     else session = recordedDay(records);
     return { ...session, date, key, result };
   });
-  const active = days.find(day => day.key === previewDate);
+  const active = days.find(day => day.key === previewDate) || (weekOffset ? days[5] : null);
   const showingCoach = !active || active.key === coachDate;
   const selected = showingCoach ? days.find(day => day.key === coachDate) || dailyWorkout : active;
   const selectedKey = showingCoach ? coachDate : active.key;
   const count = days.reduce((sum, day) => sum + (day.count || Number(day.duration > 0)), 0);
-  const logged = activities.filter(item => item.date >= localDateKey(dates[0]) && item.date <= today);
+  const monday = localDateKey(weekOffset ? weekDates(0)[0] : dates[0]);
+  const logged = activities.filter(item => item.date >= monday && item.date <= today);
   const loggedMinutes = logged.reduce((sum, item) => sum + item.durationMinutes, 0);
   $("weekHours").textContent = formatMinutes(loggedMinutes);
   $("activityCount").textContent = logged.length;
@@ -289,10 +314,17 @@ function renderWeek() {
   const time = formatMinutes(minutes);
   const first = dates[0], last = dates[6];
   const shortDate = { month: "short", day: "numeric" };
-  $("weekDates").textContent = `${fmtDate(first, shortDate)} – ${fmtDate(last, shortDate)}`;
+  $("weekHeading").textContent = weekOffset === 0 ? "This week" : weekOffset === 1 ? "Next week" : `In ${weekOffset} weeks`;
+  $("weekDates").textContent = `${fmtDate(first, shortDate)} – ${fmtDate(last, shortDate)} ${last.getFullYear()}`;
+  $("prevWeek").disabled = weekOffset === 0;
+  $("resetWeek").hidden = weekOffset === 0;
+  $("weekLegend").hidden = weekOffset > 0;
+  $("weekDays").dataset.future = String(weekOffset > 0);
   $("weekTotal").textContent = `${count} session${count === 1 ? "" : "s"} · ${time}`;
   $("adjustPlan").hidden = today === localDateKey(last);
-  $("weekNote").textContent = $("adjustPlan").hidden ? "" : "Upcoming sessions are examples. Adjust them to fit your week.";
+  $("weekNote").textContent = weekOffset
+    ? "Example schedule · " + (lighter ? "Lighter week. " : "") + "Sessions may change with your recovery."
+    : $("adjustPlan").hidden ? "" : "Upcoming sessions are examples. Adjust them to fit your week.";
   const focusedDate = document.activeElement?.dataset.weekDate;
   $("weekDays").innerHTML = days.map(day => {
     const label = fmtDate(day.date, { weekday: "short", day: "numeric" });
@@ -308,7 +340,7 @@ function renderWeek() {
 
   const date = showingCoach ? selectedDate() : active.date;
   $("sessionDay").textContent = selectedKey === today ? "Today’s session" : fmtDate(date, { weekday: "long", month: "short", day: "numeric" });
-  $("returnToday").hidden = selectedKey === today;
+  $("returnToday").hidden = weekOffset > 0 || selectedKey === today;
   $("workoutTitle").textContent = selected.title;
   $("workoutMinutes").textContent = selected.duration ? selected.duration + " min" : "";
   $("workoutType").textContent = selected.type || "";
@@ -322,6 +354,16 @@ function renderWeek() {
   }).join("");
   $("routeSuggestion").hidden = !showingCoach || Boolean(selected.result) || !currentAiPlan || currentAiPlan.route_mode === "none" || !(currentAiPlan.route_distance_km > 0);
 }
+
+function showWeek(offset) {
+  weekOffset = Math.max(0, offset);
+  previewDate = "";
+  renderWeek();
+}
+
+$("prevWeek").addEventListener("click", () => showWeek(weekOffset - 1));
+$("nextWeek").addEventListener("click", () => showWeek(weekOffset + 1));
+$("resetWeek").addEventListener("click", () => showWeek(0));
 
 $("weekDays").addEventListener("click", event => {
   const button = event.target.closest("[data-week-date]");
@@ -344,7 +386,7 @@ $("returnToday").addEventListener("click", () => {
 
 $("adjustPlan").addEventListener("click", () => {
   const dates = weekDates();
-  const choices = upcomingSessions(dates);
+  const { options, choices } = weekPlan(dates);
   const today = localDateKey(new Date());
   $("planError").textContent = "";
   $("planFields").replaceChildren();
@@ -354,13 +396,14 @@ $("adjustPlan").addEventListener("click", () => {
     label.textContent = fmtDate(date, { weekday: "short", day: "numeric" });
     const select = document.createElement("select");
     select.name = index;
-    for (const [key, session] of Object.entries(sessionOptions)) {
+    for (const [key, session] of Object.entries(options)) {
       const text = session.duration ? `${session.title} · ${session.duration} min` : session.title;
       select.add(new Option(text, key, false, choices[index] === key));
     }
     label.append(select);
     $("planFields").append(label);
   });
+  $("editorTitle").textContent = "Adjust plan · " + $("weekDates").textContent;
   $("planForm").dataset.week = weekKey(dates);
   $("planEditor").showModal();
 });
@@ -374,9 +417,9 @@ $("planForm").addEventListener("submit", event => {
     $("planError").textContent = "The week or account has changed. Reopen the plan to edit it.";
     return;
   }
-  const choices = upcomingSessions(dates);
+  const { choices, preview } = weekPlan(dates);
   for (const [index, value] of new FormData(event.currentTarget)) choices[index] = value;
-  try { localStorage.setItem(key, JSON.stringify(choices)); }
+  try { localStorage.setItem(key, JSON.stringify({ choices, epicPreview: preview })); }
   catch { $("planError").textContent = "Unable to save the plan on this device."; return; }
   $("planEditor").close();
   renderWeek();
@@ -709,6 +752,7 @@ async function checkSession() {
 }
 
 function updateDate() {
+  weekOffset = 0;
   previewDate = "";
   if (currentAiPlan && currentAiPlanDate !== localDateKey(selectedDate())) clearAiPlan("You changed the selected date. Generate a plan for that day when ready.");
   const date = selectedDate();
@@ -940,6 +984,7 @@ $("profileButton").addEventListener("click", async () => {
     try { await api("/api/session", { method: "DELETE" }); } catch { /* The signed cookie will expire with the browser. */ }
     authenticated = false; liveGarmin = false; hasUserCheckin = false; trendCache = {}; currentMetrics = { ...demo.metrics }; activities = demo.activities;
     currentUser = null; currentUserId = ""; garminConnected = false; currentAiPlan = null; previewDate = "";
+    weekOffset = 0;
     applyCheckin(demo.checkin); updateSourcePill("Sample data"); renderActivities();
     updateAccountUI();
     void loadTrends();

@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="/styles.css?v=achievement" />
+    <link rel="stylesheet" href="/styles.css?v=weeks" />
   </head>
   <body>
     <div class="app-shell">
@@ -84,12 +84,17 @@
           <section class="dashboard-grid">
             <article class="card workout-card" id="training">
               <header class="week-header">
-                <h2>This week <span id="weekDates"></span></h2>
+                <h2 aria-live="polite"><span id="weekHeading">This week</span> <span id="weekDates"></span></h2>
                 <span id="weekTotal"></span>
                 <button type="button" id="adjustPlan" class="week-action">Adjust plan</button>
+                <nav class="week-nav" aria-label="Browse training weeks">
+                  <button type="button" id="resetWeek" class="week-action" hidden>This week</button>
+                  <button type="button" id="prevWeek" class="week-action" aria-label="Previous week" disabled>←</button>
+                  <button type="button" id="nextWeek" class="week-action">Next week →</button>
+                </nav>
               </header>
               <div id="weekDays" role="group" aria-label="Training week"></div>
-              <div class="week-legend">
+              <div class="week-legend" id="weekLegend">
                 <span>✓ Activity logged</span>
                 <span>✓✓ Planned exercise and time met</span>
               </div>
@@ -236,7 +241,7 @@
     <dialog id="planEditor" class="modal" aria-labelledby="editorTitle">
       <form id="planForm">
         <h2 id="editorTitle">Adjust upcoming sessions</h2>
-        <p class="modal-copy">Choose a session for each remaining day. Changes are saved on this device for this week.</p>
+        <p class="modal-copy">Choose a session for each upcoming day. Changes are saved on this device for the selected week.</p>
         <div id="planFields"></div>
         <p id="planError" role="alert"></p>
         <div class="editor-actions">
@@ -247,6 +252,6 @@
     </dialog>
 
     <script src="/epic.js?v=1" defer></script>
-    <script src="/app.js?v=achievement" defer></script>
+    <script src="/app.js?v=weeks" defer></script>
   </body>
 </html>
