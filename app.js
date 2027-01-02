@@ -25,6 +25,10 @@ let currentAiPlan = null;
 let currentAiPlanDate = "";
 let selectedTrendPeriod = "week";
 let trendCache = {};
+let epicPlan, epicError = false, garminDate = "", garminPartial = false;
+let lastRequest, lastPlan;
+const epicKey = () => goalStorageKey() + ":epic";
+const usingEpic = () => $("epicEnabled").checked;
 
 const $ = (id) => document.getElementById(id);
 function localDateKey(date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`; }
@@ -52,7 +56,7 @@ function updateConnectionUI() {
   $("replaceGarminKey").hidden = !garminConnected;
   $("disconnectGarmin").hidden = !garminConnected;
 }
-function updateAccountUI() {
+function updateAccountUI(epicDefault = false) {
   const name = currentUser?.name || "Sign in";
   $("profileName").textContent = name;
   $("profileEmail").textContent = currentUser?.email || "Google account";
@@ -60,11 +64,18 @@ function updateAccountUI() {
   $("profileButton").setAttribute("aria-label", authenticated ? `Sign out ${name}` : "Sign in with Google");
   $("welcomeSubtitle").textContent = currentUser?.name ? `Welcome, ${currentUser.name.split(/\s+/)[0]}. Your training and recovery in one clear view.` : "Your training and recovery in one clear view.";
   $("trainingGoal").value = localStorage.getItem(goalStorageKey()) || "Build sustainable aerobic fitness";
+  const preference = localStorage.getItem(epicKey());
+  $("epicEnabled").checked = preference === null
+    ? epicDefault || /cape epic/i.test($("trainingGoal").value)
+    : preference === "yes";
+  lastRequest = lastPlan = null;
+  updateTrainingAdvice();
   updateConnectionUI();
 }
 
 function applyCheckin(checkin) {
   currentCheckin = { ...demo.checkin, ...checkin };
+  if (currentAiPlan && coachRequest() !== lastRequest) clearAiPlan("Check-in updated. Showing the local suggestion.");
   $("energyInput").value = currentCheckin.energy;
   $("sorenessInput").value = currentCheckin.soreness;
   $("stressInput").value = currentCheckin.stress;
@@ -94,7 +105,7 @@ function readinessScore() {
   const garminStress = currentMetrics.stressLevel;
   const hrv = currentMetrics.hrv;
   const hrvBaseline = currentMetrics.hrvBaseline;
-  const relativeDays = (activity) => daysSince(activity.date) - selectedOffset;
+  const relativeDays = (activity) => daysSince(activity.date) + selectedOffset;
   const recentMinutes = activities.filter((a) => relativeDays(a) >= 0 && relativeDays(a) <= 2).reduce((sum, a) => sum + a.durationMinutes, 0);
   const hrvContribution = hrv !== null && hrv !== undefined && hrvBaseline !== null && hrvBaseline !== undefined
     ? Math.max(-8, Math.min(8, (Number(hrv) - Number(hrvBaseline)) * 0.5))
@@ -141,6 +152,7 @@ function updateSignals() {
 
 // Example sessions fill the remaining days until a weekly coach is available.
 const sessionOptions = {
+  spin: { title: "Easy ride", duration: 40, icon: "🚲︎", effort: "Easy", why: "Build riding consistency.", steps: [["Ride easily", "Stay conversational and finish fresh."]] },
   run: { title: "Easy run", duration: 40, icon: "↗", effort: "Easy", why: "Keep a conversational pace.", steps: [["Easy run", "Choose a familiar route."]] },
   strength: { title: "Strength", duration: 30, icon: "◆", effort: "Moderate", why: "Focus on controlled movements.", steps: [["Strength", "Use your usual strength routine."]] },
   tempo: { title: "Tempo ride", duration: 60, icon: "🚲︎", effort: "Moderate", why: "Keep the harder efforts steady.", steps: [["Warm up", "10 min · Easy spin"], ["Tempo intervals", "40 min · 4 × 6 min steady, 4 min easy after each"], ["Cool down", "10 min · Light spin"]] },
@@ -169,7 +181,8 @@ function weekKey(dates) {
 function upcomingSessions(dates) {
   let saved;
   try { saved = JSON.parse(localStorage.getItem(weekKey(dates))); } catch { saved = null; }
-  return exampleWeek.map((fallback, index) => {
+  const defaults = usingEpic() ? ["rest","spin","strength","spin","rest","spin","rest"] : exampleWeek;
+  return defaults.map((fallback, index) => {
     const choice = saved?.[index];
     return Object.hasOwn(sessionOptions, choice) ? choice : fallback;
   });
@@ -192,7 +205,7 @@ function recordedDay(records) {
     title: records.length > 1 ? `${records.length} sessions` : first.sport.replaceAll("_", " "),
     icon: activityIcon(first.sport), duration, completed: true, count: records.length,
     why: liveGarmin ? "Recorded on Garmin" : "Sample activity",
-    steps: records.map(item => [item.name, `${item.durationMinutes} min · ${item.distanceKm.toFixed(1)} km`])
+    steps: records.map(item => [item.name || item.sport, `${item.durationMinutes} min` + (Number.isFinite(item.distanceKm) ? ` · ${item.distanceKm.toFixed(1)} km` : "")])
   };
 }
 
@@ -319,9 +332,67 @@ $("planForm").addEventListener("submit", event => {
   renderWeek();
 });
 
+function epicContext() {
+  const date = localDateKey(selectedDate());
+  if (!usingEpic() || !epicPlan || !liveGarmin || garminDate !== date) return null;
+  const report = Epic.assess(epicPlan, date, activities, garminPartial);
+  return { report, session: Epic.advice(report, readinessScore(), currentCheckin, date) };
+}
+
+function renderEpic(context) {
+  const box = $("epicReport");
+  if (!epicPlan) {
+    box.textContent = epicError ? "Training guide unavailable. Reload to try again." : "Loading training reference…";
+    return;
+  }
+  const r = context?.report || Epic.assess(epicPlan, localDateKey(selectedDate()), [], true);
+  const p = r.phase;
+  const show = minutes => formatMinutes(Math.round(minutes)) || "0 min";
+  const tile = (label, value, target) => `<div>${label}<strong>${value}</strong>${target}</div>`;
+  const next = {
+    "Above range": "Give yourself a lighter week before adding more time.",
+    "Ease back in": "Restart with a short easy ride when rested.",
+    "Below volume range": "Keep a repeatable routine. Add time gradually when recovered.",
+    "Build long rides": "Gradually extend one easy ride while keeping weekly time steady.",
+    "Build consecutive days": "Try a short easy second day after a comfortable ride before extending the pair.",
+    "Within benchmarks": "Keep this rhythm and check how well you recover between rides."
+  }[r.status];
+  const message = !usingEpic() ? "Enable coaching to compare your rides and tailor daily suggestions on this device." :
+    !context ? "Sync Garmin to compare 28 days of cycling. Sample data is excluded." :
+    r.partial ? "Some Garmin data is missing. Check sync before comparing." :
+    r.sparse ? "No rides in the oldest seven days. Check history before judging progress." :
+    (next ? next + " " : "") + "Based on 28 days of Garmin cycling, including indoor rides. Check for gaps before adjusting training.";
+  box.innerHTML = `<b>${escapeHtml(p.name)}</b> · ${r.days > 0 ? r.days + " days to " : ""}provisional start ${epicPlan.start}
+    <br>${escapeHtml(p.focus)}
+    ${context && p.high ? `<div class="epic-grid">
+      ${tile("Weekly average",show(r.weekly),p.low+"–"+p.high+" h/week")}
+      ${tile("Longest ride",show(r.longest),"Aim for "+show(p.longest))}
+      ${tile("Best consecutive days",show(r.pair)+" each",p.pair ? "Aim for "+show(p.pair)+" each" : "Optional this phase")}
+      ${tile("Last 7 days",show(r.last7),escapeHtml(r.status))}
+    </div>` : "<br>"}${message}`;
+}
+
+$("epicEnabled").addEventListener("change", () => {
+  localStorage.setItem(epicKey(), usingEpic() ? "yes" : "no");
+  previewDate = "";
+  clearAiPlan(usingEpic() ? "Local coaching is active. AI detail is optional." : "");
+});
+
+async function loadEpic() {
+  try {
+    const response = await fetch("/cape-epic.md", { cache: "no-cache" });
+    if (!response.ok) throw Error();
+    epicPlan = Epic.parse(await response.text());
+    $("epicPhases").innerHTML = epicPlan.phases.map(p =>
+      `<p><b>${escapeHtml(p.name)}</b> · ${p.days > 0 ? p.days + "+ days left" : p.days === -7 ? "Event week" : "After the race"}
+      ${p.high ? " · "+p.low+"–"+p.high+" h/week" : ""}<br>${escapeHtml(p.focus)}</p>`).join("");
+  } catch { epicError = true; }
+  updateTrainingAdvice();
+}
+
 function updateTrainingAdvice() {
   const score = readinessScore();
-  const relativeDays = (activity) => daysSince(activity.date) - selectedOffset;
+  const relativeDays = (activity) => daysSince(activity.date) + selectedOffset;
   const recentMinutes = activities.filter((a) => relativeDays(a) >= 0 && relativeDays(a) <= 2).reduce((sum, a) => sum + a.durationMinutes, 0);
   const weekMinutes = activities.filter((a) => relativeDays(a) >= 0 && relativeDays(a) < 7).reduce((sum, a) => sum + a.durationMinutes, 0);
   const soreness = Number(currentCheckin.soreness);
@@ -353,6 +424,16 @@ function updateTrainingAdvice() {
   $("readinessRing").setAttribute("aria-label", `Readiness estimate ${score} out of 100`);
   $("coachUpdated").textContent = score >= 80 ? "A GOOD DAY TO BUILD" : score >= 65 ? "KEEP IT STEADY" : "MAKE ROOM TO RECOVER";
   $("coachSummary").textContent = summary;
+  const context = epicContext();
+  renderEpic(context);
+  if (usingEpic()) {
+    [title, duration, why] = context?.session || ["Awaiting data", 0, "Sync Garmin and load the training guide to start local coaching."];
+    type = duration ? "Cycling" : "";
+    effort = duration ? "Conversational" : "";
+    steps = duration ? [["Warm up", "5 min · gentle spin"], ["Ride", (duration-10)+" min · relaxed pace on familiar terrain"], ["Cool down", "5 min · easy spin"]] : [["Next step", why]];
+    $("coachUpdated").textContent = "CAPE EPIC · LOCAL";
+    $("coachSummary").textContent = context ? title + " · " + why : "Sync Garmin and load the training guide to start local coaching.";
+  }
   if (currentAiPlan) {
     title = currentAiPlan.title;
     type = currentAiPlan.sport;
@@ -522,7 +603,7 @@ async function loadCheckinForDate() {
   if (authenticated) {
     try {
       const data = await api(`/api/checkin?date=${encodeURIComponent(key)}`);
-      if (data.checkin) { hasUserCheckin = true; applyCheckin(data.checkin); localStorage.setItem(checkinStorageKey(key), JSON.stringify(data.checkin)); }
+      if (key === localDateKey(selectedDate()) && authenticated && data.checkin) { hasUserCheckin = true; applyCheckin(data.checkin); localStorage.setItem(checkinStorageKey(key), JSON.stringify(data.checkin)); }
     } catch { /* Check-ins can still be kept in this browser. */ }
   }
 }
@@ -534,11 +615,14 @@ function updateSourcePill(label, isLive = false) {
 async function loadGarminData() {
   const date = localDateKey(selectedDate());
   const data = await api(`/api/garmin?date=${encodeURIComponent(date)}&days=28`);
+  if (!authenticated || !garminConnected || date !== localDateKey(selectedDate())) return data;
+  garminDate = date;
+  garminPartial = Boolean(data.partial || data.rangeDays < 28 || data.activities?.length >= 100);
   activities = Array.isArray(data.activities) ? data.activities : [];
   currentMetrics = { sleepHours: null, sleepScore: null, hrv: null, hrvBaseline: null, bodyBattery: null, restingHeartRate: null, stressLevel: null, ...(data.metrics || {}) };
   liveGarmin = true;
   if (!hasUserCheckin) { currentCheckin = { energy: 3, soreness: 3, stress: 3 }; updateSignals(); }
-  if (currentAiPlan) clearAiPlan("Garmin data was refreshed. Generate a fresh plan to use the updated training and recovery signals.");
+  if (!currentAiPlan || coachRequest() !== lastRequest) clearAiPlan(usingEpic() ? "Local guidance uses Garmin. Request AI details only when useful." : "");
   syncError = data.partial ? "Garmin connected. Some metrics weren’t available for this date." : "";
   updateSourcePill("Garmin synced", true);
   updateConnectionUI();
@@ -554,7 +638,7 @@ async function checkSession() {
     currentUserId = currentUser?.id || "";
     previewDate = "";
     garminConnected = Boolean(data.garminConnected);
-    updateAccountUI();
+    updateAccountUI(authenticated && data.epicDefault === true);
     const googleError = new URLSearchParams(location.search).get("google_error");
     if (googleError) {
       const messages = {
@@ -620,28 +704,60 @@ $("trainingGoal").addEventListener("input", () => {
   if (currentAiPlan) clearAiPlan("Your goal changed. Generate a fresh plan to match it.");
 });
 
+function coachRequest() {
+  const context = epicContext();
+  const goal = $("trainingGoal").value.trim();
+  const recent = context ? activities.filter(a => {
+    const age = daysSince(a.date) + selectedOffset;
+    return age >= 0 && age < 7;
+  }).slice(0, 7) : activities.slice(0, 28);
+  return JSON.stringify({
+    date: localDateKey(selectedDate()),
+    goal: context ? Epic.goal(context.report, context.session, goal) : goal || "Build sustainable aerobic fitness",
+    readinessEstimate: readinessScore(), metrics: currentMetrics,
+    checkin: currentCheckin, checkinProvided: hasUserCheckin,
+    activities: recent.map(({ date, sport, name, durationMinutes, distanceKm }) =>
+      ({ date, sport, name: context ? undefined : name, durationMinutes, distanceKm }))
+  });
+}
+
 $("generatePlan").addEventListener("click", async () => {
   if (!authenticated) { setStatus("aiStatus", "Sign in first, then sync Garmin to use your private training data.", true); showModal("loginBackdrop"); return; }
   if (!liveGarmin) { setStatus("aiStatus", "Sync Garmin first so the plan uses your real training data.", true); return; }
+  if (garminDate !== localDateKey(selectedDate()) || (usingEpic() && !epicPlan)) {
+    setStatus("aiStatus", "Wait for the selected day’s data and training guide before requesting a plan.", true);
+    return;
+  }
+  const context = epicContext();
+  if (context && !context.session[1]) {
+    setStatus("aiStatus", "No extra workout suggested. Keeping the local guidance without an AI call.");
+    return;
+  }
+  const body = coachRequest();
+  const owner = currentUserId;
   const button = $("generatePlan");
   button.disabled = true;
   button.setAttribute("aria-busy", "true");
   setStatus("aiStatus", "Reviewing your goal, recent training, recovery signals, and check-in…");
   try {
-    const data = await api("/api/coach", { method: "POST", body: JSON.stringify({
-      date: localDateKey(selectedDate()),
-      goal: $("trainingGoal").value.trim() || "Build sustainable aerobic fitness",
-      readinessEstimate: readinessScore(),
-      metrics: currentMetrics,
-      checkin: currentCheckin,
-      checkinProvided: hasUserCheckin,
-      activities: activities.slice(0, 28).map(({ date, sport, name, durationMinutes, distanceKm }) => ({ date, sport, name, durationMinutes, distanceKm }))
-    }) });
+    const reused = body === lastRequest;
+    const data = reused ? { plan: lastPlan } : await api("/api/coach", { method: "POST", body });
+    if (!liveGarmin || owner !== currentUserId || body !== coachRequest()) {
+      setStatus("aiStatus", "Inputs changed. The earlier plan was discarded.");
+      return;
+    }
+    if (!data.plan || !Array.isArray(data.plan.steps)) throw Error("Plan unavailable. Using local coaching.");
+    lastRequest = body;
+    lastPlan = data.plan;
+    if (context && (data.plan.duration_minutes > context.session[1] || data.plan.duration_minutes <= 0)) {
+      setStatus("aiStatus", "Keeping the local suggestion to stay within today’s riding limit.");
+      return;
+    }
     previewDate = "";
     currentAiPlan = data.plan;
     currentAiPlanDate = localDateKey(selectedDate());
     updateTrainingAdvice();
-    setStatus("aiStatus", "Your plan is based on the Garmin data and check-in currently synced in Velo Coach. You can regenerate it after another sync.");
+    setStatus("aiStatus", reused ? "Reused the last plan without an AI call." : "AI plan ready. Identical requests reuse this plan while the page stays open.");
   } catch (error) { setStatus("aiStatus", error.message, true); }
   finally { button.disabled = false; button.removeAttribute("aria-busy"); }
 });
@@ -727,7 +843,7 @@ $("disconnectGarmin").addEventListener("click", async () => {
   button.disabled = true;
   try {
     await api("/api/garmin-key", { method: "DELETE" });
-    currentAiPlan = null; previewDate = "";
+    currentAiPlan = lastRequest = lastPlan = null; previewDate = "";
     garminConnected = false; liveGarmin = false; activities = []; currentMetrics = { sleepHours: null, sleepScore: null, hrv: null, hrvBaseline: null, bodyBattery: null, restingHeartRate: null, stressLevel: null }; trendCache = {};
     updateConnectionUI(); updateSourcePill("Connect Garmin"); renderActivities(); await loadTrends();
     setStatus("garminStatus", "Your encrypted Garmin key was removed from Velo Coach.");
@@ -787,5 +903,5 @@ $("sidebar").querySelectorAll(".nav-item").forEach((link) => link.addEventListen
 $("helpButton").addEventListener("click", () => { showModal("connectBackdrop"); setStatus("garminStatus", "The readiness estimate combines Garmin sleep, HRV, Body Battery, recent training, and your check-in. It’s a personal guide, not a medical measure."); });
 $("whyLink").addEventListener("click", (event) => { event.preventDefault(); showModal("connectBackdrop"); setStatus("garminStatus", "The readiness estimate combines Garmin sleep, HRV, Body Battery, recent training, and your check-in. It’s a personal guide, not a medical measure."); });
 
+void loadEpic();
 initialize();
-

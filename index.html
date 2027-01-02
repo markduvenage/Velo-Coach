@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="/styles.css?v=weekly" />
+    <link rel="stylesheet" href="/styles.css?v=epic" />
   </head>
   <body>
     <div class="app-shell">
@@ -67,6 +67,18 @@
               <div class="overview-metric"><span>LAST NIGHT</span><strong id="heroSleepValue">7h 46m</strong><small>Sleep</small></div>
               <div class="overview-metric"><span>LOGGED THIS WEEK</span><strong id="weekHours">4h 18m</strong><small><b id="activityCount">5</b> sessions</small></div>
             </div>
+          </section>
+
+          <section class="card epic" aria-labelledby="epicTitle">
+            <div class="card-head">
+              <div><div class="eyebrow">MARCH 2028 · MOUNTAIN BIKING</div>
+              <h2 id="epicTitle">Cape Epic</h2></div>
+              <label><input type="checkbox" id="epicEnabled"> Use for coaching</label>
+            </div>
+            <div id="epicReport" aria-live="polite">Loading training reference…</div>
+            <details><summary>View training phases</summary><div id="epicPhases"></div>
+              <a href="/cape-epic.md" target="_blank" rel="noopener">Open training guide ↗</a>
+            </details>
           </section>
 
           <section class="dashboard-grid">
@@ -230,7 +242,7 @@
       </form>
     </dialog>
 
-    <script src="/app.js?v=weekly" defer></script>
+    <script src="/epic.js?v=1" defer></script>
+    <script src="/app.js?v=epic" defer></script>
   </body>
 </html>
-
