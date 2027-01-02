@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="/styles.css?v=epic" />
+    <link rel="stylesheet" href="/styles.css?v=achievement" />
   </head>
   <body>
     <div class="app-shell">
@@ -89,6 +89,10 @@
                 <button type="button" id="adjustPlan" class="week-action">Adjust plan</button>
               </header>
               <div id="weekDays" role="group" aria-label="Training week"></div>
+              <div class="week-legend">
+                <span>✓ Activity logged</span>
+                <span>✓✓ Planned exercise and time met</span>
+              </div>
               <p id="weekNote"></p>
               <div id="weekDetail" aria-live="polite">
                 <div class="session-overview">
@@ -243,6 +247,6 @@
     </dialog>
 
     <script src="/epic.js?v=1" defer></script>
-    <script src="/app.js?v=epic" defer></script>
+    <script src="/app.js?v=achievement" defer></script>
   </body>
 </html>

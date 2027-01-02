@@ -178,9 +178,11 @@ function weekKey(dates) {
   return `velo-coach-week:${currentUserId || "guest"}:${localDateKey(dates[0])}`;
 }
 
-function upcomingSessions(dates) {
-  let saved;
-  try { saved = JSON.parse(localStorage.getItem(weekKey(dates))); } catch { saved = null; }
+function readPlan(key) {
+  try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
+}
+
+function upcomingSessions(dates, saved = readPlan(weekKey(dates))) {
   const defaults = usingEpic() ? ["rest","spin","strength","spin","rest","spin","rest"] : exampleWeek;
   return defaults.map((fallback, index) => {
     const choice = saved?.[index];
@@ -215,23 +217,68 @@ function formatMinutes(minutes) {
   return `${Math.floor(minutes / 60)}h${remainder ? " " + remainder + "m" : ""}`;
 }
 
+function dayTarget(key, date, today, records, planned) {
+  const saved = readPlan(key);
+  if (date < today || garminDate !== today || records.length || garminPartial ||
+      (usingEpic() && !epicPlan)) return saved || planned;
+
+  const { title, duration, type } = date === today ? dailyWorkout : planned;
+  const target = { title, duration, type };
+  if (JSON.stringify(saved) !== JSON.stringify(target)) {
+    try { localStorage.setItem(key, JSON.stringify(target)); } catch { /* Storage unavailable */ }
+  }
+  return target;
+}
+
+function achievement(records, target) {
+  const sessions = records.filter(item => item.durationMinutes > 0);
+  if (!sessions.length) return null;
+  const label = "Activity logged";
+  if (!target?.duration) return { level: "active", label };
+
+  const description = target.type || target.title;
+  const cycling = /cycl|ride|bike|mtb|spin/i.test(description);
+  const running = /run|jog/i.test(description);
+  const walking = /walk|hik/i.test(description);
+  const strength = /strength|weight|resistance/i.test(description);
+  const aerobic = /aerobic/i.test(description);
+  const tempo = /tempo|interval|threshold/i.test(target.title);
+  const matches = sessions.filter(({ sport, name }) => {
+    const ride = /cycl|ride|bike|mtb|spin/i.test(sport) && !/motor|handcycl/i.test(sport);
+    if (ride && (cycling || aerobic)) return !tempo || /tempo|interval|threshold/i.test(sport + " " + name);
+    if ((running || aerobic) && /run|jog/i.test(sport)) return true;
+    if ((walking || aerobic) && /walk|hik/i.test(sport)) return true;
+    return strength && /strength|weight|resistance/i.test(sport);
+  });
+  const minutes = matches.reduce((total, item) => total + item.durationMinutes, 0);
+  const met = minutes >= target.duration;
+  const detail = `Planned ${target.title} · ${target.duration} min. ${minutes} min matched.`;
+  return { level: met ? "met" : "active", label: met ? "Target met" : label, detail };
+}
+
 function renderWeek() {
   const dates = weekDates();
-  const choices = upcomingSessions(dates);
+  const storageKey = weekKey(dates);
+  const saved = readPlan(storageKey);
+  const choices = upcomingSessions(dates, saved);
   const today = localDateKey(new Date());
   const coachDate = localDateKey(selectedDate());
   const days = dates.map((date, index) => {
     const key = localDateKey(date);
     const records = activities.filter(item => item.date === key);
     let session;
-    if (key === coachDate) session = { ...dailyWorkout, completed: records.length > 0 };
+    const hasPlan = key > today || Object.hasOwn(sessionOptions, saved?.[index]);
+    const planned = hasPlan ? sessionOptions[choices[index]] : null;
+    const target = liveGarmin ? dayTarget(`${storageKey}:target:${key}`, key, today, records, planned) : null;
+    const result = liveGarmin && key <= today ? achievement(records, target) : null;
+    if (key === coachDate && !result) session = dailyWorkout;
     else if (key > today) session = sessionOptions[choices[index]];
     else session = recordedDay(records);
-    return { ...session, date, key };
+    return { ...session, date, key, result };
   });
   const active = days.find(day => day.key === previewDate);
   const showingCoach = !active || active.key === coachDate;
-  const selected = showingCoach ? dailyWorkout : active;
+  const selected = showingCoach ? days.find(day => day.key === coachDate) || dailyWorkout : active;
   const selectedKey = showingCoach ? coachDate : active.key;
   const count = days.reduce((sum, day) => sum + (day.count || Number(day.duration > 0)), 0);
   const logged = activities.filter(item => item.date >= localDateKey(dates[0]) && item.date <= today);
@@ -249,8 +296,9 @@ function renderWeek() {
   const focusedDate = document.activeElement?.dataset.weekDate;
   $("weekDays").innerHTML = days.map(day => {
     const label = fmtDate(day.date, { weekday: "short", day: "numeric" });
-    return `<button type="button" class="week-day" data-week-date="${day.key}" aria-pressed="${day.key === selectedKey}" aria-current="${day.key === today ? "date" : "false"}" aria-controls="weekDetail">
-      <span class="day-label">${label}${day.key === today ? ' <small>Today</small>' : ""}${day.completed ? ' <span class="day-check" aria-label="Activity recorded">✓</span>' : ""}</span>
+    const status = day.result;
+    return `<button type="button" class="week-day" data-achievement="${status?.level || ""}" data-week-date="${day.key}" aria-pressed="${day.key === selectedKey}" aria-current="${day.key === today ? "date" : "false"}" aria-controls="weekDetail">
+      <span class="day-label">${label}${day.key === today ? ' <small>Today</small>' : ""}${status ? ` <span class="day-check" aria-label="${status.label}">${status.level === "met" ? "✓✓" : "✓"}</span>` : ""}</span>
       <span class="day-icon" aria-hidden="true">${day.icon}</span>
       <strong>${escapeHtml(day.title)}</strong>
       <span>${day.duration ? day.duration + " min" : "—"}</span>
@@ -265,12 +313,14 @@ function renderWeek() {
   $("workoutMinutes").textContent = selected.duration ? selected.duration + " min" : "";
   $("workoutType").textContent = selected.type || "";
   $("workoutEffort").textContent = selected.effort || "";
-  $("workoutWhy").textContent = selected.why;
+  $("workoutWhy").textContent = selected.result
+    ? [selected.result.label, selected.result.detail, selected.why].filter(Boolean).join(" · ")
+    : selected.why;
   $("workoutSteps").innerHTML = selected.steps.map(([title, detail]) => {
     const match = detail.match(/^(\d+ min) · (.+)$/);
     return `<div class="step-row"><div><strong>${escapeHtml(title)}</strong><small>${escapeHtml(match ? match[2] : detail)}</small></div>${match ? `<b>${match[1]}</b>` : ""}</div>`;
   }).join("");
-  $("routeSuggestion").hidden = !showingCoach || !currentAiPlan || currentAiPlan.route_mode === "none" || !(currentAiPlan.route_distance_km > 0);
+  $("routeSuggestion").hidden = !showingCoach || Boolean(selected.result) || !currentAiPlan || currentAiPlan.route_mode === "none" || !(currentAiPlan.route_distance_km > 0);
 }
 
 $("weekDays").addEventListener("click", event => {

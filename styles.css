@@ -96,14 +96,31 @@
   border-radius: 20px;
 }
 .day-icon { font-size: 29px; line-height: 1.25; }
-.day-check { color: #318748; }
-.week-day[aria-pressed="true"] {
-  background: #10452f;
-  color: white;
-  border-radius: 10px;
-  border-color: transparent;
+.week-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 12px 16px 0;
+  font-size: 13px;
+  color: #315342;
 }
-.week-day[aria-pressed="true"] .day-check { color: #c6efbd; }
+.week-legend span::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  margin-right: 6px;
+  background: #d5eed4;
+  vertical-align: -1px;
+}
+.week-legend span:last-child::before { background: #145d3d; }
+.week-day[data-achievement="active"] { background: #d5eed4; color: #16432e; }
+.week-day[data-achievement="met"] { background: #145d3d; color: white; }
+.week-day[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px white, inset 0 0 0 4px #204b39;
+  border-radius: 8px;
+}
 .week-day:focus-visible, .week-action:focus-visible {
   outline: 3px solid #cc8d42;
   outline-offset: -4px;
